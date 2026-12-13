@@ -1,0 +1,23 @@
+{
+  "_info": "Paquetes de programas para instalar de una vez con winget (estilo WinUtil / Tactical RMM). Los Id son los de 'winget search'. Añade tus propios paquetes copiando un bloque.",
+  "bundles": [
+    {
+      "Id": "oficina",
+      "Title": "Oficina básica",
+      "Description": "Navegador, lector de PDF, compresor y reproductor.",
+      "Packages": [ "Google.Chrome", "Adobe.Acrobat.Reader.64-bit", "7zip.7zip", "VideoLAN.VLC" ]
+    },
+    {
+      "Id": "soporte",
+      "Title": "Herramientas de soporte",
+      "Description": "PowerShell 7, Terminal de Windows, acceso remoto y compresor.",
+      "Packages": [ "Microsoft.PowerShell", "Microsoft.WindowsTerminal", "RustDesk.RustDesk", "7zip.7zip" ]
+    },
+    {
+      "Id": "runtimes",
+      "Title": "Componentes que piden muchos programas",
+      "Description": "Visual C++ 2015-2022 (x64 y x86) y .NET Desktop Runtime 8.",
+      "Packages": [ "Microsoft.VCRedist.2015+.x64", "Microsoft.VCRedist.2015+.x86", "Microsoft.DotNet.DesktopRuntime.8" ]
+    }
+  ]
+}

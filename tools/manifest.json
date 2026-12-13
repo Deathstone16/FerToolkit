@@ -1,0 +1,21 @@
+{
+  "tools": [
+    {
+      "id": "autoruns",
+      "name": "Autoruns (Sysinternals)",
+      "type": "zip-url",
+      "url": "https://download.sysinternals.com/files/Autoruns.zip",
+      "files": ["autorunsc64.exe"],
+      "signer": "Microsoft Corporation"
+    },
+    {
+      "id": "hayabusa",
+      "name": "Hayabusa (reglas Sigma sobre eventos)",
+      "type": "github-release",
+      "repo": "Yamato-Security/hayabusa",
+      "asset": "^hayabusa-[0-9.]+-win-x64-live-response\\.zip$",
+      "saveAs": "hayabusa.zip",
+      "extract": true
+    }
+  ]
+}

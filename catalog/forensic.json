@@ -1,0 +1,26 @@
+{
+  "_info": "Objetivos de la recolección forense (al estilo de los artefactos de Velociraptor y los targets de KAPE). Path admite variables de entorno; un '*' en lugar del usuario recorre todos los perfiles. Nunca se recogen las rutas que coinciden con Exclude.",
+  "Logs": [
+    "System", "Application", "Security", "Windows PowerShell",
+    "Microsoft-Windows-PowerShell/Operational", "Microsoft-Windows-Sysmon/Operational",
+    "Microsoft-Windows-TaskScheduler/Operational", "Microsoft-Windows-Windows Defender/Operational",
+    "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
+    "Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational",
+    "Microsoft-Windows-WinRM/Operational", "Microsoft-Windows-Bits-Client/Operational",
+    "Microsoft-Windows-NTLM/Operational", "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+    "Microsoft-Windows-DNS-Client/Operational"
+  ],
+  "Files": [
+    { "Name": "Prefetch", "Folder": "prefetch", "Path": "%SystemRoot%\\Prefetch", "Filter": "*.pf", "Recurse": false, "AdminOnly": true, "OnlyRecent": false },
+    { "Name": "Tareas programadas (XML)", "Folder": "tareas", "Path": "%SystemRoot%\\System32\\Tasks", "Filter": "*", "Recurse": true, "AdminOnly": true, "OnlyRecent": false },
+    { "Name": "Accesos recientes (.lnk)", "Folder": "recientes", "Path": "%SystemDrive%\\Users\\*\\AppData\\Roaming\\Microsoft\\Windows\\Recent", "Filter": "*.lnk", "Recurse": false, "AdminOnly": false, "OnlyRecent": true },
+    { "Name": "Jump Lists", "Folder": "jumplists", "Path": "%SystemDrive%\\Users\\*\\AppData\\Roaming\\Microsoft\\Windows\\Recent\\AutomaticDestinations", "Filter": "*", "Recurse": false, "AdminOnly": false, "OnlyRecent": true },
+    { "Name": "Instalación de drivers (setupapi)", "Folder": "setupapi", "Path": "%SystemRoot%\\INF", "Filter": "setupapi.dev*.log", "Recurse": false, "AdminOnly": false, "OnlyRecent": false },
+    { "Name": "Registro del firewall", "Folder": "firewall", "Path": "%SystemRoot%\\System32\\LogFiles\\Firewall", "Filter": "*.log", "Recurse": false, "AdminOnly": true, "OnlyRecent": false }
+  ],
+  "Locked": [
+    { "Name": "Amcache.hve", "Path": "%SystemRoot%\\appcompat\\Programs\\Amcache.hve" },
+    { "Name": "SRUDB.dat", "Path": "%SystemRoot%\\System32\\sru\\SRUDB.dat" }
+  ],
+  "Exclude": "(?i)\\\\(SAM|SECURITY|SYSTEM|NTUSER\\.DAT)$|Login Data|Cookies|ConsoleHost_history|\\\\Credentials\\\\|\\\\Protect\\\\"
+}

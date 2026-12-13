@@ -1,0 +1,88 @@
+﻿# catalog.ps1 - catálogos de datos (carpeta catalog\): ajustes, paquetes, reglas, forense y análisis de rarezas.
+# Patrón "configuración como datos" (WinUtil, Velociraptor, PingCastle): añadir un ajuste, un paquete o una regla
+# es editar un JSON, sin tocar el código. Cada catálogo se valida al cargarlo para fallar pronto y con un mensaje claro.
+
+$script:CatalogCache = @{}
+
+$script:CatalogValidators = @{
+    tweaks   = {
+        param($c)
+        $ids = @{}
+        foreach ($t in @($c.tweaks)) {
+            if (-not $t.Id -or $t.Id -notmatch '^[A-Za-z][A-Za-z0-9]+$') { throw "Ajuste con Id no válido: '$($t.Id)'." }
+            if ($ids.ContainsKey($t.Id)) { throw "Ajuste repetido: $($t.Id)." }; $ids[$t.Id] = $true
+            if (-not $t.Title) { throw "El ajuste $($t.Id) no tiene título." }
+            if (-not @($t.Registry).Count) { throw "El ajuste $($t.Id) no tiene valores de registro." }
+            foreach ($r in $t.Registry) {
+                if ($r.Path -notmatch '^HKLM:\\') { throw "El ajuste $($t.Id) usa '$($r.Path)': solo se admite HKLM (en remoto HKCU sería el usuario de la conexión)." }
+                if ($r.Type -notin 'DWord', 'String', 'QWord') { throw "El ajuste $($t.Id) usa el tipo '$($r.Type)' (admitidos: DWord, String, QWord)." }
+                if (-not $r.Name) { throw "El ajuste $($t.Id) tiene un valor sin nombre." }
+            }
+        }
+    }
+    bundles  = {
+        param($c)
+        foreach ($b in @($c.bundles)) {
+            if ($b.Id -notmatch '^[a-z0-9\-]+$') { throw "Paquete con Id no válido: '$($b.Id)' (minúsculas, números y guiones)." }
+            foreach ($p in @($b.Packages)) { if ($p -notmatch '^[A-Za-z0-9][\w\.\-\+]{1,99}$') { throw "Id de winget no válido en '$($b.Id)': $p" } }
+            if (-not @($b.Packages).Count) { throw "El paquete $($b.Id) está vacío." }
+        }
+    }
+    rules    = {
+        param($c)
+        foreach ($r in @($c.rules)) {
+            try { [void][regex]::new([string]$r.Pattern) } catch { throw "Regla $($r.Id): patrón no válido ($($_.Exception.Message))." }
+            if ($r.Severity -notin 'Crítica', 'Alta', 'Media', 'Baja', 'Info') { throw "Regla $($r.Id): gravedad '$($r.Severity)' no válida." }
+        }
+        if (-not $c.defaults.'*') { throw 'Las reglas necesitan un valor por defecto "*".' }
+    }
+    forensic = {
+        param($c)
+        if (-not @($c.Logs).Count) { throw 'El catálogo forense no tiene registros de eventos.' }
+        try { [void][regex]::new([string]$c.Exclude) } catch { throw "Exclude no es una expresión regular válida." }
+        foreach ($f in @($c.Files)) { if (-not $f.Name -or -not $f.Path -or $f.Folder -notmatch '^[a-z0-9\-]+$') { throw "Objetivo forense incompleto: $($f.Name)" } }
+    }
+    stacking = {
+        param($c)
+        foreach ($s in @($c.stacks)) { if (-not $s.Collector -or -not $s.Table -or -not @($s.Columns).Count) { throw "Entrada de rarezas incompleta: $($s.Title)" } }
+    }
+}
+
+function Get-FerCatalog {
+    # Lee y valida un catálogo (con caché: se lee una vez por sesión).
+    param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking')][string]$Name, [switch]$NoCache)
+    if (-not $NoCache -and $script:CatalogCache.ContainsKey($Name)) { return $script:CatalogCache[$Name] }
+    $f = Join-Path $script:Root "catalog\$Name.json"
+    if (-not (Test-Path -LiteralPath $f)) { throw "Falta el catálogo $f." }
+    try { $c = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { throw "El catálogo $Name.json no es JSON válido: $($_.Exception.Message)" }
+    & $script:CatalogValidators[$Name] $c
+    $script:CatalogCache[$Name] = $c
+    $c
+}
+
+function Get-FerTweak {
+    <#
+    .SYNOPSIS
+        Lista los ajustes del sistema (catalog\tweaks.json) que se pueden aplicar y deshacer con Invoke-FerExec.
+    .EXAMPLE
+        Get-FerTweak | Format-Table Id, Categoria, Titulo
+    #>
+    [CmdletBinding()] param([string[]]$Id)
+    foreach ($t in @((Get-FerCatalog tweaks).tweaks)) {
+        if ($Id -and $t.Id -notin $Id) { continue }
+        [pscustomobject]@{ Id = $t.Id; Titulo = $t.Title; Categoria = $t.Category; Descripcion = $t.Description; Reinicio = [bool]$t.Reboot; Valores = @($t.Registry).Count }
+    }
+}
+
+function Get-FerBundle {
+    <#
+    .SYNOPSIS
+        Lista los paquetes de programas (catalog\bundles.json) que se instalan de una vez con winget.
+    .EXAMPLE
+        Get-FerBundle
+    #>
+    [CmdletBinding()] param()
+    foreach ($b in @((Get-FerCatalog bundles).bundles)) {
+        [pscustomobject]@{ Id = $b.Id; Titulo = $b.Title; Descripcion = $b.Description; Programas = (@($b.Packages) -join ', ') }
+    }
+}

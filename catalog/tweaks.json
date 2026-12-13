@@ -1,0 +1,106 @@
+{
+  "_info": "Ajustes del sistema al estilo WinUtil: cada uno es una lista de valores del registro de HKLM. Al aplicarlos se guardan los valores originales para poder deshacerlos. Solo HKLM: los ajustes de HKCU se aplicarían al usuario de la conexión remota, no al del equipo.",
+  "tweaks": [
+    {
+      "Id": "EnableUac",
+      "Title": "Activar UAC con confirmación para administradores",
+      "Category": "Seguridad",
+      "Description": "Vuelve a activar el Control de cuentas de usuario y la petición de confirmación al elevar.",
+      "Reboot": true,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "Name": "EnableLUA", "Type": "DWord", "Value": 1 },
+        { "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "Name": "ConsentPromptBehaviorAdmin", "Type": "DWord", "Value": 5 }
+      ]
+    },
+    {
+      "Id": "DisableWDigest",
+      "Title": "No guardar contraseñas en memoria (WDigest)",
+      "Category": "Seguridad",
+      "Description": "Evita que herramientas como Mimikatz lean contraseñas en texto claro de la memoria.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest", "Name": "UseLogonCredential", "Type": "DWord", "Value": 0 }
+      ]
+    },
+    {
+      "Id": "DisableAlwaysInstallElevated",
+      "Title": "Impedir que cualquier MSI se instale como SYSTEM",
+      "Category": "Seguridad",
+      "Description": "Desactiva AlwaysInstallElevated, una vía conocida de escalada de privilegios.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer", "Name": "AlwaysInstallElevated", "Type": "DWord", "Value": 0 }
+      ]
+    },
+    {
+      "Id": "DisableLLMNR",
+      "Title": "Desactivar LLMNR",
+      "Category": "Red",
+      "Description": "Evita el envenenamiento de nombres en la red local (Responder). Requiere DNS correcto.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "Name": "EnableMulticast", "Type": "DWord", "Value": 0 }
+      ]
+    },
+    {
+      "Id": "EnableRdpNla",
+      "Title": "Exigir NLA en Escritorio remoto",
+      "Category": "Red",
+      "Description": "Obliga a autenticarse antes de abrir la sesión RDP (protege de ataques previos al inicio de sesión).",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp", "Name": "UserAuthentication", "Type": "DWord", "Value": 1 }
+      ]
+    },
+    {
+      "Id": "DisableAutorun",
+      "Title": "Desactivar la ejecución automática de USB y CD",
+      "Category": "Seguridad",
+      "Description": "Impide que un dispositivo extraíble ejecute programas al conectarse.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "Name": "NoDriveTypeAutoRun", "Type": "DWord", "Value": 255 }
+      ]
+    },
+    {
+      "Id": "DisableFastStartup",
+      "Title": "Desactivar el inicio rápido",
+      "Category": "Rendimiento",
+      "Description": "Con el inicio rápido, apagar no reinicia de verdad: las actualizaciones y los drivers quedan a medias. Útil en equipos con problemas tras apagar.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "Name": "HiberbootEnabled", "Type": "DWord", "Value": 0 }
+      ]
+    },
+    {
+      "Id": "EnableLongPaths",
+      "Title": "Permitir rutas de más de 260 caracteres",
+      "Category": "Rendimiento",
+      "Description": "Evita errores al copiar o sincronizar carpetas con rutas largas (OneDrive, SharePoint).",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem", "Name": "LongPathsEnabled", "Type": "DWord", "Value": 1 }
+      ]
+    },
+    {
+      "Id": "DisableConsumerFeatures",
+      "Title": "No instalar apps sugeridas de la Tienda",
+      "Category": "Privacidad",
+      "Description": "Evita que Windows instale juegos y aplicaciones promocionadas en equipos de empresa.",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "Name": "DisableWindowsConsumerFeatures", "Type": "DWord", "Value": 1 }
+      ]
+    },
+    {
+      "Id": "ReduceTelemetry",
+      "Title": "Telemetría al mínimo permitido",
+      "Category": "Privacidad",
+      "Description": "Reduce los datos de diagnóstico enviados a Microsoft (Home y Pro aplican el nivel obligatorio).",
+      "Reboot": false,
+      "Registry": [
+        { "Path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "Name": "AllowTelemetry", "Type": "DWord", "Value": 0 }
+      ]
+    }
+  ]
+}

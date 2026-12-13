@@ -1,0 +1,811 @@
+﻿# menu.ps1 - interfaz interactiva numerada de Fer Toolkit. Solo presenta opciones y llama a los comandos públicos:
+# no contiene lógica de auditoría ni de ejecución (así el menú y la línea de comandos se comportan igual).
+
+$script:S = @{
+    Target = $null; Targets = @(); Client = ''; Transport = 'WinRM'; UseSSL = $false; SkipCert = $false; UseCurrentUser = $false
+    Credential = $null; UserName = $null; KeyFile = $null
+    Days = 14; SampleSeconds = 0; VirusTotal = $false; UseTools = $false; ForAI = $false; DefenderScan = $false; DriverUpdateCheck = $true; ThrottleLimit = 4
+    Recent = @()
+    # Clave de VirusTotal: SOLO en memoria durante la sesión del menú (SecureString). No está en SettingKeys: nunca se guarda.
+    VtKey = $null
+}
+$script:SettingKeys = 'Days', 'SampleSeconds', 'VirusTotal', 'UseTools', 'ForAI', 'DefenderScan', 'DriverUpdateCheck', 'ThrottleLimit'
+
+#region ---- base de la interfaz ----
+function Import-FerConfig {
+    $c = Read-FerSettings
+    if (-not $c) { return }
+    foreach ($k in $script:SettingKeys) { if ($null -ne $c.$k) { $script:S[$k] = $c.$k } }
+    if ($c.Recent) { $script:S.Recent = @($c.Recent | ForEach-Object { if ($_ -is [string]) { [pscustomobject]@{ Equipo = $_; Cliente = '' } } else { $_ } }) }
+}
+
+function Save-FerConfig {
+    $v = @{}
+    foreach ($k in $script:SettingKeys) { $v[$k] = $script:S[$k] }
+    $v.Recent = @($script:S.Recent | Select-Object -First 8)
+    $cfg = Read-FerSettings
+    if ($cfg -and $cfg.ReportsRoot) { $v.ReportsRoot = $cfg.ReportsRoot }
+    try { Save-FerSettings -Values $v } catch { }
+}
+
+function Show-FerScreen {
+    param([string]$Title)
+    if (-not [Console]::IsInputRedirected) { try { Clear-Host } catch { } }
+    $line = '=' * 62
+    Write-Host ''
+    Write-Host "  $line" -ForegroundColor DarkCyan
+    Write-Host '        FER TOOLKIT  ·  Herramienta de soporte técnico' -ForegroundColor Cyan
+    if ($Title) { Write-Host "        $Title" -ForegroundColor White }
+    Write-Host "  $line" -ForegroundColor DarkCyan
+    Show-FerTargetLine
+    if ($script:S.VtKey -and $script:S.VirusTotal) { Write-Host '   VirusTotal: activado (clave en memoria)' -ForegroundColor DarkGray }
+    else { Write-Host '   VirusTotal: no se usa' -ForegroundColor DarkGray }
+    Write-Host ''
+}
+
+function Show-FerTargetLine {
+    $s = $script:S
+    $client = if ($s.Client) { "  · cliente: $($s.Client)" } else { '' }
+    if (@($s.Targets).Count -gt 1) { Write-Host "   Destino: $(@($s.Targets).Count) equipos ($((@($s.Targets) | Select-Object -First 3) -join ', ')...)$client" -ForegroundColor Green; return }
+    if (-not $s.Target) { Write-Host '   Equipo destino: (ninguno)  -> elige uno con la opción 1' -ForegroundColor Yellow; return }
+    $how = if (Test-FerIsLocal $s.Target) { 'este equipo' } elseif ($s.Transport -eq 'SSH') { 'SSH' } else { 'WinRM' + $(if ($s.UseSSL) { ' HTTPS' }) + $(if ($s.UseCurrentUser) { ', sesión actual' } elseif ($s.Credential) { ', usuario ' + $s.Credential.UserName }) }
+    Write-Host "   Equipo destino: $($s.Target)  ($how)$client" -ForegroundColor Green
+}
+
+function Write-FerOption {
+    param([string]$Key, [string]$Text, [string]$Note)
+    Write-Host ('   [{0,2}] ' -f $Key) -NoNewline -ForegroundColor Cyan
+    Write-Host $Text -NoNewline
+    if ($Note) { Write-Host "  $Note" -NoNewline -ForegroundColor DarkGray }
+    Write-Host ''
+}
+
+function Read-FerChoice {
+    param([string[]]$Valid, [string]$Prompt = 'Elige una opción')
+    while ($true) {
+        $a = Read-Host "`n  $Prompt [$($Valid[0])-$($Valid[-1])]"
+        if ($null -eq $a) { return '0' }
+        $a = $a.Trim()
+        if ($a -in $Valid) { return $a }
+        Write-Host '   Opción no válida.' -ForegroundColor Yellow
+    }
+}
+
+function Read-FerYesNo {
+    param([string]$Question)
+    $a = Read-Host "  $Question (S/N)"
+    return ([string]$a -match '^(s|si|sí|y|yes)$')
+}
+
+function Read-FerText { param([string]$Prompt) $v = Read-Host "  $Prompt"; if ($null -eq $v) { '' } else { $v.Trim().Trim('"') } }
+function Wait-FerKey { [void](Read-Host '  Pulsa Enter para continuar') }
+function Invoke-FerSafe { param([scriptblock]$Action) try { & $Action } catch { Write-Host "`n   ERROR: $($_.Exception.Message)" -ForegroundColor Red } }
+function Show-FerYesNo { param([bool]$v) if ($v) { 'SÍ' } else { 'NO' } }
+
+function Test-FerVtKeyFormat {
+    # Las claves de la API de VirusTotal son 64 caracteres hexadecimales. Se comprueba sin enviarla a ningún sitio.
+    param([string]$Key)
+    $Key -match '^[0-9a-fA-F]{64}$'
+}
+
+function ConvertTo-FerSecureString {
+    # Texto -> SecureString carácter a carácter (sin ConvertTo-SecureString -AsPlainText, que PSScriptAnalyzer marca como error).
+    param([string]$Text)
+    $s = New-Object System.Security.SecureString
+    foreach ($c in $Text.ToCharArray()) { $s.AppendChar($c) }
+    $s.MakeReadOnly()
+    $s
+}
+
+function Read-FerSecret {
+    # Lee un secreto sin mostrarlo. Con la entrada redirigida (pruebas, scripts) -AsSecureString no lee líneas: se lee normal.
+    param([string]$Prompt)
+    if ([Console]::IsInputRedirected) {
+        $v = Read-Host "  $Prompt"
+        if (-not $v) { return $null }
+        return (ConvertTo-FerSecureString $v.Trim())
+    }
+    $s = Read-Host "  $Prompt" -AsSecureString
+    if (-not $s -or $s.Length -eq 0) { return $null }
+    $s
+}
+
+function Request-FerVtKey {
+    # Pide la clave de VirusTotal para esta sesión del menú. Enter = no usar VirusTotal. Devuelve $true si hay clave.
+    param([switch]$Startup)
+    if ($env:FER_VT_KEY -and (Test-FerVtKeyFormat $env:FER_VT_KEY)) {
+        $script:S.VtKey = ConvertTo-FerSecureString $env:FER_VT_KEY
+        $script:S.VirusTotal = $true
+        if ($Startup) { Write-Host '   VirusTotal: se usará la clave de la variable FER_VT_KEY de esta sesión.' -ForegroundColor Green }
+        return $true
+    }
+    if ($Startup) { Show-FerScreen 'VirusTotal' }
+    Write-Host '   Fer Toolkit puede consultar en VirusTotal los HASHES de los ejecutables sospechosos (nunca envía archivos).' -ForegroundColor Gray
+    Write-Host '   La clave se guarda solo en memoria mientras el menú esté abierto; no se escribe en disco.' -ForegroundColor Gray
+    Write-Host '   Se consigue gratis en virustotal.com -> tu perfil -> API Key.' -ForegroundColor Gray
+    Write-Host ''
+    for ($i = 1; $i -le 3; $i++) {
+        $sec = Read-FerSecret 'Clave API de VirusTotal (Enter = no usar VirusTotal)'
+        if (-not $sec) {
+            $script:S.VtKey = $null; $script:S.VirusTotal = $false
+            Write-Host '   VirusTotal desactivado para esta sesión (puedes activarlo en Herramientas y ayuda).' -ForegroundColor Gray
+            return $false
+        }
+        $plain = (New-Object System.Management.Automation.PSCredential 'vt', $sec).GetNetworkCredential().Password
+        $ok = Test-FerVtKeyFormat $plain
+        $plain = $null
+        if ($ok) {
+            $script:S.VtKey = $sec; $script:S.VirusTotal = $true
+            Write-Host '   VirusTotal activado para esta sesión.' -ForegroundColor Green
+            return $true
+        }
+        Write-Host '   La clave no es válida: debe tener 64 caracteres (0-9, a-f). Vuelve a pegarla o pulsa Enter para no usarla.' -ForegroundColor Yellow
+    }
+    $script:S.VtKey = $null; $script:S.VirusTotal = $false
+    Write-Host '   VirusTotal desactivado para esta sesión.' -ForegroundColor Gray
+    $false
+}
+function Get-FerRange { param([int]$From, [int]$To) @($From..$To | ForEach-Object { "$_" }) }
+#endregion
+
+#region ---- seleccionar destino ----
+function Read-FerConnection {
+    $s = $script:S
+    $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.SkipCert = $false; $s.UserName = $null; $s.KeyFile = $null
+    Write-Host "`n   Tipo de conexión:"
+    Write-FerOption '1' 'WinRM (HTTP, puerto 5985)' '- el más común'
+    Write-FerOption '2' 'WinRM seguro (HTTPS, puerto 5986)'
+    Write-FerOption '3' 'SSH' '- requiere PowerShell 7 y OpenSSH en el destino'
+    switch (Read-FerChoice '1', '2', '3') {
+        '1' { $s.Transport = 'WinRM' }
+        '2' { $s.Transport = 'WinRM'; $s.UseSSL = $true; $s.SkipCert = (Read-FerYesNo 'Certificado autofirmado: ¿omitir la validación?') }
+        '3' {
+            $s.Transport = 'SSH'
+            $u = Read-FerText 'Usuario SSH (Enter = el actual)'; if ($u) { $s.UserName = $u }
+            $k = Read-FerText 'Ruta de la clave privada (Enter = ninguna)'; if ($k) { $s.KeyFile = $k }
+        }
+    }
+    if ($s.Transport -eq 'WinRM') {
+        Write-Host "`n   Autenticación:"
+        Write-FerOption '1' 'Escribir usuario y contraseña' '- equipos sueltos o dominio (DOMINIO\usuario)'
+        Write-FerOption '2' 'Usar mi sesión actual' '- dominio, Kerberos'
+        if ((Read-FerChoice '1', '2') -eq '2') { $s.UseCurrentUser = $true }
+        else { $s.Credential = Get-Credential -Message 'Credenciales para el equipo destino' }
+    }
+}
+
+function Set-FerTargets {
+    param([string[]]$Names, [string]$Client)
+    $s = $script:S
+    $Names = @($Names | Where-Object { $_ } | Select-Object -Unique)
+    if (-not $Names.Count) { Write-Host '   No se indicó ningún equipo.' -ForegroundColor Yellow; return $false }
+    $s.Targets = $Names
+    $s.Target = $(if ($Names.Count -eq 1) { $Names[0] } else { $null })
+    $s.Client = $Client
+    if ($Names.Count -eq 1 -and (Test-FerIsLocal $Names[0])) {
+        $s.Target = 'localhost'; $s.Targets = @('localhost'); $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.Transport = 'WinRM'
+        Write-Host '   Destino: este equipo (sin conexión remota).' -ForegroundColor Green
+        return $true
+    }
+    if (@($Names | Where-Object { -not (Test-FerIsLocal $_) }).Count) { Read-FerConnection }
+    if ($Names.Count -eq 1) {
+        $s.Recent = @(@([pscustomobject]@{ Equipo = $Names[0]; Cliente = $Client }) + @($s.Recent | Where-Object { $_.Equipo -ne $Names[0] }) | Select-Object -First 8)
+        Save-FerConfig
+    }
+    $true
+}
+
+function Select-FerTarget {
+    $s = $script:S
+    Show-FerScreen 'Elegir equipo(s) destino'
+    Write-FerOption '1' 'Un equipo' '- nombre, IP o "local"'
+    Write-FerOption '2' 'Varios equipos' '- escribir separados por coma'
+    Write-FerOption '3' 'Lista desde archivo' '- .txt (uno por línea) o .csv (columna Equipo)'
+    Write-FerOption '4' 'Equipos del dominio (Active Directory)' '- desde un equipo unido al dominio'
+    $recent = @($s.Recent)
+    for ($i = 0; $i -lt $recent.Count; $i++) { Write-FerOption "$($i + 5)" "Reciente: $($recent[$i].Equipo)" $(if ($recent[$i].Cliente) { "- $($recent[$i].Cliente)" }) }
+    Write-FerOption '0' 'Volver'
+    $c = Read-FerChoice (@('0') + (Get-FerRange 1 (4 + $recent.Count)))
+    if ($c -eq '0') { return }
+    $names = @(); $client = $s.Client
+    switch ($c) {
+        '1' { $names = @(Read-FerText 'Equipo (nombre, IP o "local")') }
+        '2' { $names = @((Read-FerText 'Equipos separados por coma') -split '[,;\s]+') }
+        '3' { $f = Read-FerText 'Ruta del archivo'; if ($f) { Invoke-FerSafe { $script:__r = Read-FerComputerList $f }; $names = @($script:__r); $script:__r = $null } }
+        '4' {
+            $days = Read-FerText 'Activos en los últimos días (Enter = 30)'; if ($days -notmatch '^\d+$') { $days = 30 }
+            $ou = Read-FerText 'Unidad organizativa (Enter = todo el dominio)'
+            Invoke-FerSafe { $script:__r = @(Get-FerADComputer -ActiveDays ([int]$days) -SearchBase $ou | ForEach-Object Equipo) }
+            $names = @($script:__r); $script:__r = $null
+            Write-Host "   Encontrados: $($names.Count) equipos." -ForegroundColor Gray
+        }
+        default { $r = $recent[[int]$c - 5]; $names = @($r.Equipo); $client = [string]$r.Cliente }
+    }
+    if ([int]$c -le 4) {
+        $cl = Read-FerText "Cliente (para agrupar informes; Enter = $(if ($s.Client) { "'$($s.Client)'" } else { 'ninguno' }), '-' = ninguno)"
+        if ($cl -eq '-') { $client = '' } elseif ($cl) { $client = $cl }
+    }
+    if (-not (Set-FerTargets -Names $names -Client $client)) { Wait-FerKey; return }
+    if ($s.Target -and -not (Test-FerIsLocal $s.Target)) {
+        Write-Host ''
+        if (Read-FerYesNo '¿Comprobar ahora los puertos del destino?') { Invoke-FerSafe { Test-FerTarget $s.Target | Format-List | Out-Host } }
+    }
+    Wait-FerKey
+}
+
+function Test-FerTargetReady {
+    param([switch]$Single)
+    if ($Single -and @($script:S.Targets).Count -gt 1) {
+        Write-Host "`n   Esta opción trabaja con un solo equipo. Elige uno con la opción 1 del menú principal." -ForegroundColor Yellow
+        Wait-FerKey; return $false
+    }
+    if ($script:S.Target -or @($script:S.Targets).Count) { return $true }
+    Write-Host "`n   Primero elige un equipo destino (opción 1 del menú principal)." -ForegroundColor Yellow
+    Wait-FerKey; return $false
+}
+
+function Get-FerConnSplat {
+    $s = $script:S
+    $c = @{ Transport = $s.Transport }
+    if ($s.UseSSL) { $c.UseSSL = $true }
+    if ($s.SkipCert) { $c.SkipCertCheck = $true }
+    if ($s.UseCurrentUser) { $c.UseCurrentUser = $true } elseif ($s.Credential) { $c.Credential = $s.Credential }
+    if ($s.UserName) { $c.UserName = $s.UserName }
+    if ($s.KeyFile) { $c.KeyFilePath = $s.KeyFile }
+    if ($s.Client) { $c.Client = $s.Client }
+    $c
+}
+#endregion
+
+#region ---- auditoria ----
+function Start-FerAuditRun {
+    param([string[]]$Modules, [switch]$ForceVirusTotal, [int]$Sample = -1, [switch]$Hayabusa, [switch]$Forensic, [switch]$NoTools)
+    if (-not (Test-FerTargetReady)) { return }
+    $s = $script:S
+    $p = Get-FerConnSplat
+    if ($Modules) { $p.Modules = $Modules }
+    $p.Days = [int]$s.Days
+    if ($s.UseTools -and -not $NoTools) { $p.UseTools = $true }
+    if ($Hayabusa) { $p.Hayabusa = $true }
+    if ($Forensic) { $p.Forensic = $true }
+    if ($s.VirusTotal -or $ForceVirusTotal) {
+        # Sin clave en memoria se pregunta ahora; si no se da, la auditoría sigue sin VirusTotal.
+        if ($s.VtKey -or (Request-FerVtKey)) { $p.VirusTotal = $true; $p.VtKey = $s.VtKey }
+        else { Write-Host '   Se audita sin VirusTotal.' -ForegroundColor Gray }
+    }
+    if ($s.ForAI) { $p.ForAI = $true }
+    if ($s.DefenderScan) { $p.DefenderScan = $true }
+    if (-not $s.DriverUpdateCheck) { $p.NoDriverUpdateCheck = $true }
+    Write-Host ''
+    if (@($s.Targets).Count -gt 1) {
+        $p.ComputerName = @($s.Targets); $p.ThrottleLimit = [int]$s.ThrottleLimit
+        $script:__r = $null
+        Invoke-FerSafe { $script:__r = Invoke-FerAuditBatch @p }
+        $r = $script:__r; $script:__r = $null
+        if ($r) {
+            Write-Host "`n   Equipos auditados: $($r.Correctos) de $($r.Equipos)" -ForegroundColor $(if ($r.Fallidos) { 'Yellow' } else { 'Green' })
+            if ($r.Rarezas) { Write-Host "   Rarezas entre equipos: $($r.Rarezas)" -ForegroundColor Cyan }
+            if (Read-FerYesNo '¿Abrir el índice del lote?') { Start-Process $r.Indice }
+        }
+        else { Wait-FerKey }
+        return
+    }
+    $p.SampleSeconds = if ($Sample -ge 0) { $Sample } else { [int]$s.SampleSeconds }
+    $p.ComputerName = $s.Target
+    $p.PassThru = $true
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerAudit @p }
+    $r = $script:__r; $script:__r = $null
+    if (-not $r) { Wait-FerKey; return }
+    Write-Host ''
+    Write-Host "   Hallazgos a revisar: $($r.Hallazgos)" -ForegroundColor $(if ($r.Hallazgos) { 'Yellow' } else { 'Green' })
+    $rc = @{ 'Alto' = 'Red'; 'Medio' = 'Yellow'; 'Bajo' = 'Green'; 'Sin riesgo' = 'Green' }[[string]$r.NivelRiesgo]
+    if ($rc) { Write-Host "   Riesgo: $($r.Riesgo)/100 ($($r.NivelRiesgo))$(if ($null -ne $r.RiesgoAnterior) { " - antes $($r.RiesgoAnterior)/100" })" -ForegroundColor $rc }
+    if ($r.Cambios) { Write-Host "   Desde la auditoría anterior: $($r.Nuevos) nuevos, $($r.Resueltos) resueltos." -ForegroundColor Cyan }
+    else { Write-Host '   Primera auditoría de este equipo (la próxima se comparará con esta).' -ForegroundColor Gray }
+    Write-Host "   Limpieza del equipo remoto: $($r.Limpieza)" -ForegroundColor Gray
+    Write-Host "   Carpeta: $($r.Carpeta)" -ForegroundColor Gray
+    Write-Host ''
+    Write-FerOption '1' 'Abrir el informe (HTML)'
+    Write-FerOption '2' 'Ver el resumen aquí'
+    Write-FerOption '3' 'Abrir la carpeta'
+    Write-FerOption '4' 'Ver los cambios desde la auditoría anterior' $(if (-not $r.Cambios) { '- no hay anterior' })
+    Write-FerOption '0' 'Volver'
+    switch (Read-FerChoice '0', '1', '2', '3', '4') {
+        '1' { Start-Process $r.Informe }
+        '2' { Get-Content -LiteralPath (Join-Path $r.Carpeta 'resumen.txt') -Encoding UTF8 | ForEach-Object { Write-Host "   $_" }; Wait-FerKey }
+        '3' { Start-Process $r.Carpeta }
+        '4' { if ($r.Cambios) { Start-Process $r.Cambios } }
+    }
+}
+
+function Show-FerAuditSettings {
+    while ($true) {
+        $s = $script:S
+        Show-FerScreen 'Ajustes de auditoría'
+        Write-FerOption '1' 'Días de historial (eventos, conectividad, forense)' "[$($s.Days)]"
+        Write-FerOption '2' 'Muestreo de red en vivo, segundos (0 = ninguno)' "[$($s.SampleSeconds)]"
+        Write-FerOption '3' 'Consultar VirusTotal (solo hashes)' "[$(Show-FerYesNo $s.VirusTotal)]"
+        Write-FerOption '4' 'Usar Autoruns (requiere instalar herramientas)' "[$(Show-FerYesNo $s.UseTools)]"
+        Write-FerOption '5' 'Generar resumen anonimizado para IA' "[$(Show-FerYesNo $s.ForAI)]"
+        Write-FerOption '6' 'Escaneo de Defender sobre Descargas (puede poner en cuarentena)' "[$(Show-FerYesNo $s.DefenderScan)]"
+        Write-FerOption '7' 'Buscar drivers pendientes en Windows Update' "[$(Show-FerYesNo $s.DriverUpdateCheck)]"
+        Write-FerOption '8' 'Equipos a la vez en auditorías de lote' "[$($s.ThrottleLimit)]"
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 8)) {
+            '0' { Save-FerConfig; return }
+            '1' { $v = Read-FerText 'Días (1-365)'; if ($v -match '^\d+$' -and [int]$v -ge 1 -and [int]$v -le 365) { $s.Days = [int]$v } }
+            '2' { $v = Read-FerText 'Segundos (0-3600)'; if ($v -match '^\d+$' -and [int]$v -le 3600) { $s.SampleSeconds = [int]$v } }
+            '3' { if ($s.VirusTotal) { $s.VirusTotal = $false } elseif ($s.VtKey) { $s.VirusTotal = $true } else { [void](Request-FerVtKey) } }
+            '4' { $s.UseTools = -not $s.UseTools }
+            '5' { $s.ForAI = -not $s.ForAI }
+            '6' { $s.DefenderScan = -not $s.DefenderScan }
+            '7' { $s.DriverUpdateCheck = -not $s.DriverUpdateCheck }
+            '8' { $v = Read-FerText 'Equipos a la vez (1-16)'; if ($v -match '^\d+$' -and [int]$v -ge 1 -and [int]$v -le 16) { $s.ThrottleLimit = [int]$v } }
+        }
+    }
+}
+
+function Show-FerAuditMenu {
+    while ($true) {
+        Show-FerScreen 'AUDITORÍA  (solo lectura)'
+        Write-FerOption '1' 'Auditoría completa' '- todos los módulos'
+        Write-FerOption '2' 'Auditoría rápida' '- sistema, procesos, persistencia, seguridad, salud'
+        Write-FerOption '3' 'Conectividad en el tiempo' '- caídas de red, historial + muestreo opcional'
+        Write-FerOption '4' 'Descargas y virus' '- archivos, origen, firma, VirusTotal'
+        Write-FerOption '5' 'Drivers'
+        Write-FerOption '6' 'VPN y su configuración'
+        Write-FerOption '7' 'Persistencia y eventos de seguridad'
+        Write-FerOption '8' 'Salud del hardware' '- disco, batería, pantallazos azules, temperaturas'
+        Write-FerOption '9' 'Configuraciones peligrosas' '- permisos de servicios, UAC, SMBv1, LAPS...'
+        Write-FerOption '10' 'Active Directory' '- apunta al controlador de dominio'
+        Write-FerOption '11' 'Eventos con reglas Sigma (Hayabusa)' '- requiere instalar herramientas'
+        Write-FerOption '12' 'Recolección forense' '- evtx, prefetch, tareas, Amcache, SRUM -> ZIP'
+        Write-FerOption '13' 'Personalizada' '- eliges los módulos'
+        Write-FerOption '14' 'Ajustes de auditoría' "- días: $($script:S.Days), VirusTotal: $(Show-FerYesNo $script:S.VirusTotal)"
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 14)) {
+            '0' { return }
+            '1' { Start-FerAuditRun }
+            '2' { Start-FerAuditRun -Modules system, processes, persistence, security, health }
+            '3' {
+                $v = Read-FerText '¿Segundos de muestreo en vivo? (Enter = ajuste actual, 0 = solo historial)'
+                if ($v -match '^\d+$') { Start-FerAuditRun -Modules connectivity -Sample ([int]$v) } else { Start-FerAuditRun -Modules connectivity }
+            }
+            '4' { Start-FerAuditRun -Modules downloads, processes, persistence -ForceVirusTotal }
+            '5' { Start-FerAuditRun -Modules drivers }
+            '6' { Start-FerAuditRun -Modules vpn }
+            '7' { Start-FerAuditRun -Modules persistence, security }
+            '8' { Start-FerAuditRun -Modules health }
+            '9' { Start-FerAuditRun -Modules hardening }
+            '10' { Start-FerAuditRun -Modules ad }
+            '11' { Start-FerAuditRun -Modules system -Hayabusa -NoTools }
+            '12' { Start-FerAuditRun -Modules system -Forensic -NoTools }
+            '13' {
+                $names = @($script:CollectorOrder)
+                Write-Host ''
+                for ($i = 0; $i -lt $names.Count; $i++) { Write-FerOption "$($i + 1)" $script:Collectors[$names[$i]].Title }
+                $v = Read-FerText 'Números separados por coma (ej. 1,4,7)'
+                $sel = @($v -split '[,\s]+' | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le $names.Count } | ForEach-Object { $names[[int]$_ - 1] } | Select-Object -Unique)
+                if ($sel.Count) { Start-FerAuditRun -Modules $sel } else { Write-Host '   Nada seleccionado.' -ForegroundColor Yellow; Wait-FerKey }
+            }
+            '14' { Show-FerAuditSettings }
+        }
+    }
+}
+#endregion
+
+#region ---- ejecutar ----
+function Start-FerExecRun {
+    param([hashtable]$Extra, [string]$What, [switch]$ReadOnly)
+    if (-not (Test-FerTargetReady -Single)) { return }
+    Write-Host ''
+    if ($ReadOnly) { Write-Host "   Consulta en $($script:S.Target): $What (no cambia nada)" -ForegroundColor Gray }
+    else {
+        Write-Host "   Se va a ejecutar en $($script:S.Target): $What" -ForegroundColor Yellow
+        Write-Host '   Esta acción MODIFICA el equipo remoto.' -ForegroundColor Yellow
+        Write-Host '   Primero se creará un punto de restauración; si falla, no se ejecuta nada sin preguntarte.' -ForegroundColor Gray
+        if (-not (Read-FerYesNo '¿Continuar?')) { Write-Host '   Cancelado.' -ForegroundColor Gray; Wait-FerKey; return }
+    }
+    $p = Get-FerConnSplat
+    $p.ComputerName = $script:S.Target
+    foreach ($k in $Extra.Keys) { $p[$k] = $Extra[$k] }
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerExec @p }
+    $r = $script:__r; $script:__r = $null
+    if ($r -and $r.SinPuntoRestauracion) {
+        Write-Host ''
+        Write-Host "   No se pudo crear el punto de restauración en $($script:S.Target)." -ForegroundColor Red
+        Write-Host "   $($r.PuntoRestauracion)" -ForegroundColor Yellow
+        Write-Host '   No se ha ejecutado nada.' -ForegroundColor Yellow
+        if (Read-FerYesNo '¿Ejecutar de todos modos SIN punto de restauración?') {
+            $p.AllowNoRestorePoint = $true
+            Invoke-FerSafe { $script:__r = Invoke-FerExec @p }
+            $r = $script:__r; $script:__r = $null
+        }
+        else { Write-Host '   Cancelado.' -ForegroundColor Gray; Wait-FerKey; return }
+    }
+    if ($r) {
+        Write-Host ''
+        if (-not $ReadOnly) { Write-Host "   $($r.PuntoRestauracion)" -ForegroundColor $(if ($r.PuntoRestauracion -like '*creado n.º*') { 'Green' } else { 'Yellow' }) }
+        Write-Host '   --- Salida ---' -ForegroundColor DarkCyan
+        ($r.Salida -split "`r?`n") | Select-Object -First 80 | ForEach-Object { Write-Host "   $_" }
+        Write-Host "   Estado: $($r.Estado)" -ForegroundColor $(if ($r.Estado -eq 'OK') { 'Green' } else { 'Yellow' })
+        if ($r.Reinicio) {
+            Write-Host "   $($r.Reinicio)" -ForegroundColor Yellow
+            if ($r.Reinicio -like 'El equipo necesita*' -and (Read-FerYesNo '¿Programar el reinicio del equipo en 5 minutos?')) {
+                $q = Get-FerConnSplat; $q.ComputerName = $script:S.Target; $q.Command = 'shutdown /r /t 300 /c "Fer Toolkit: reinicio programado por soporte tecnico"'; $q.NoRestorePoint = $true
+                Invoke-FerSafe { [void](Invoke-FerExec @q) }
+            }
+        }
+        Write-Host "   Log: $($r.Log)" -ForegroundColor Gray
+    }
+    Wait-FerKey
+}
+
+function Show-FerWingetMenu {
+    Show-FerScreen 'Instalar con winget'
+    Write-FerOption '1' 'Buscar un programa' '- muestra el Id para instalar'
+    Write-FerOption '2' 'Instalar por Id' '- ej. 7zip.7zip, Google.Chrome, Adobe.Acrobat.Reader.64-bit'
+    Write-FerOption '3' 'Actualizar todos los programas'
+    Write-FerOption '4' 'Instalar un paquete de programas' '- varios de una vez (catalog\bundles.json)'
+    Write-FerOption '0' 'Volver'
+    switch (Read-FerChoice '0', '1', '2', '3', '4') {
+        '1' { $q = Read-FerText 'Qué buscar'; if ($q -match '^[\w\.\-\+ ]{2,60}$') { Start-FerExecRun @{ WingetSearch = $q } "buscar '$q' en winget" -ReadOnly } elseif ($q) { Write-Host '   Texto no válido (letras, números, punto, guion; 2-60).' -ForegroundColor Yellow; Wait-FerKey } }
+        '2' { $id = Read-FerText 'Id del paquete'; if ($id -match '^[A-Za-z0-9][\w\.\-\+]{1,99}$') { Start-FerExecRun @{ WingetInstall = $id } "instalar $id con winget" } elseif ($id) { Write-Host '   Id no válido.' -ForegroundColor Yellow; Wait-FerKey } }
+        '3' { Start-FerExecRun @{ WingetUpgradeAll = $true } 'actualizar todos los programas con winget' }
+        '4' {
+            $b = @(Get-FerBundle)
+            Write-Host ''
+            for ($i = 0; $i -lt $b.Count; $i++) { Write-FerOption "$($i + 1)" $b[$i].Titulo "- $($b[$i].Programas)" }
+            Write-FerOption '0' 'Volver'
+            $c = Read-FerChoice (@('0') + (Get-FerRange 1 $b.Count))
+            if ($c -ne '0') { $x = $b[[int]$c - 1]; Start-FerExecRun @{ WingetBundle = $x.Id } "instalar el paquete «$($x.Titulo)»: $($x.Programas)" }
+        }
+    }
+}
+
+function Show-FerWindowsUpdateMenu {
+    Show-FerScreen 'Windows Update'
+    Write-FerOption '1' 'Ver actualizaciones pendientes'
+    Write-FerOption '2' 'Instalar actualizaciones'
+    Write-FerOption '3' 'Instalar actualizaciones y drivers'
+    Write-FerOption '4' 'Instalar excepto algunas KB' '- p. ej. una actualización que da problemas'
+    Write-FerOption '5' 'Ver el historial' '- qué se instaló, cuándo y si falló'
+    Write-FerOption '0' 'Volver'
+    switch (Read-FerChoice '0', '1', '2', '3', '4', '5') {
+        '1' { Start-FerExecRun @{ WindowsUpdateSearch = $true; IncludeDrivers = $true } 'buscar actualizaciones' -ReadOnly }
+        '2' { Start-FerExecRun @{ WindowsUpdateInstall = $true } 'instalar actualizaciones de Windows (puede tardar)' }
+        '3' { Start-FerExecRun @{ WindowsUpdateInstall = $true; IncludeDrivers = $true } 'instalar actualizaciones y drivers (puede tardar)' }
+        '4' {
+            $kbs = @((Read-FerText 'KB a excluir, separadas por coma (ej. KB5034441)') -split '[,;\s]+' | Where-Object { $_ })
+            $bad = @($kbs | Where-Object { $_ -notmatch '^(KB)?\d{6,8}$' })
+            if (-not $kbs.Count -or $bad.Count) { Write-Host "   KB no válidas: $($bad -join ', ')" -ForegroundColor Yellow; Wait-FerKey }
+            else { Start-FerExecRun @{ WindowsUpdateInstall = $true; ExcludeKB = $kbs } "instalar actualizaciones excepto $($kbs -join ', ')" }
+        }
+        '5' { Start-FerExecRun @{ WindowsUpdateHistory = $true } 'historial de Windows Update' -ReadOnly }
+    }
+}
+
+function Show-FerRecipesMenu {
+    $recipes = @(Get-FerRecipe)
+    Show-FerScreen 'Recetas de reparación'
+    for ($i = 0; $i -lt $recipes.Count; $i++) { Write-FerOption "$($i + 1)" $recipes[$i].Descripcion $(if ($recipes[$i].Reinicio) { '- requiere reinicio' }) }
+    $n = $recipes.Count
+    Write-FerOption "$($n + 1)" 'Reparar Windows: DISM + SFC' '- 30-60 min'
+    Write-FerOption "$($n + 2)" 'Solo DISM (RestoreHealth)'
+    Write-FerOption "$($n + 3)" 'Solo SFC (/scannow)'
+    Write-FerOption '0' 'Volver'
+    $c = Read-FerChoice (Get-FerRange 0 ($n + 3))
+    if ($c -eq '0') { return }
+    $k = [int]$c
+    if ($k -le $n) {
+        $r = $recipes[$k - 1]
+        if ($r.Aviso) { Write-Host "`n   Aviso: $($r.Aviso)" -ForegroundColor Yellow }
+        Start-FerExecRun @{ Recipe = $r.Nombre } $r.Descripcion
+    }
+    elseif ($k -eq $n + 1) { Start-FerExecRun @{ Action = 'RepairWindows' } 'DISM /RestoreHealth + SFC /scannow (puede tardar 30-60 min)' }
+    elseif ($k -eq $n + 2) { Start-FerExecRun @{ Action = 'Dism' } 'DISM /Online /Cleanup-Image /RestoreHealth' }
+    else { Start-FerExecRun @{ Action = 'Sfc' } 'SFC /scannow' }
+}
+
+function Show-FerTweaksMenu {
+    $all = @(Get-FerTweak)
+    Show-FerScreen 'Ajustes del sistema (con deshacer)'
+    Write-Host '   Se guarda el valor original de cada ajuste para poder deshacerlo uno a uno.' -ForegroundColor Gray
+    Write-Host '   Los hallazgos del informe indican en «Remedio» qué ajuste los corrige.' -ForegroundColor Gray
+    Write-Host ''
+    for ($i = 0; $i -lt $all.Count; $i++) { Write-FerOption "$($i + 1)" $all[$i].Titulo "- $($all[$i].Categoria)$(if ($all[$i].Reinicio) { ', requiere reinicio' })" }
+    Write-Host ''
+    Write-FerOption 'D' 'Deshacer ajustes aplicados antes con Fer Toolkit'
+    Write-FerOption '0' 'Volver'
+    $v = Read-FerText 'Números separados por coma, D o 0'
+    if (-not $v -or $v -eq '0') { return }
+    $undo = $v -match '^[dD]$'
+    if ($undo) { $v = Read-FerText 'Números de los ajustes a DESHACER, separados por coma' }
+    $sel = @($v -split '[,\s]+' | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le $all.Count } | ForEach-Object { $all[[int]$_ - 1] } | Select-Object -Unique -Property Id, Titulo)
+    if (-not $sel.Count) { Write-Host '   Nada seleccionado.' -ForegroundColor Yellow; Wait-FerKey; return }
+    $ids = @($sel.Id)
+    if ($undo) { Start-FerExecRun @{ UndoTweak = $ids } "deshacer: $(($sel.Titulo) -join '; ')" }
+    else { Start-FerExecRun @{ Tweak = $ids } "aplicar: $(($sel.Titulo) -join '; ')" }
+}
+
+function Show-FerLibraryMenu {
+    $lib = @(Get-FerScriptLibrary)
+    $dir = Get-FerScriptsDir
+    if (-not $lib.Count) {
+        Write-Host "`n   No hay scripts. Copia tus .ps1 (p. ej. limpiar Office) a:`n   $dir" -ForegroundColor Yellow
+        Write-Host '   En la ayuda del script (.NOTES) puedes poner: Categoria: Office / Sistema: sí / Timeout: 900' -ForegroundColor Gray
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        Wait-FerKey; return
+    }
+    Show-FerScreen 'Biblioteca de scripts'
+    $i = 0; $cat = ''
+    foreach ($s in $lib) {
+        $i++
+        if ($s.Categoria -ne $cat) { $cat = $s.Categoria; Write-Host "   [$cat]" -ForegroundColor DarkCyan }
+        Write-FerOption "$i" $s.Nombre "- $($s.Descripcion)$(if ($s.Sistema) { ' (SYSTEM)' })$(if (-not $s.Valido) { ' (¡tiene errores de sintaxis!)' })"
+    }
+    Write-FerOption '0' 'Volver'
+    $c = Read-FerChoice (@('0') + (Get-FerRange 1 $lib.Count))
+    if ($c -eq '0') { return }
+    $s = $lib[[int]$c - 1]
+    if (-not $s.Valido) { Write-Host '   El script tiene errores de sintaxis: corrígelo antes de ejecutarlo.' -ForegroundColor Red; Wait-FerKey; return }
+    $extra = @{ ScriptPath = $s.Ruta; TimeoutSec = $s.Timeout }
+    if (@($s.Parametros).Count) {
+        $vals = @{}
+        foreach ($p in $s.Parametros) {
+            $hint = if ($p.Obligatorio) { ' (obligatorio)' } elseif ($p.Defecto) { " (Enter = $($p.Defecto))" } else { ' (opcional)' }
+            $vals[$p.Nombre] = Read-FerText "$($p.Nombre)$hint"
+        }
+        try { $extra.ScriptArgs = ConvertTo-FerScriptArgs -Meta $s -Values $vals } catch { Write-Host "   $($_.Exception.Message)" -ForegroundColor Yellow; Wait-FerKey; return }
+    }
+    if ($s.Sistema) { $extra.RunAsSystem = $true }
+    Start-FerExecRun $extra "script $($s.Nombre)$(if ($s.Sistema) { ' como SYSTEM' })"
+}
+
+function Show-FerUndoMenu {
+    if (-not (Test-FerTargetReady -Single)) { return }
+    Show-FerScreen 'Deshacer: puntos de restauración'
+    $p = Get-FerConnSplat; $p.ComputerName = $script:S.Target; $p.ListRestorePoints = $true
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerExec @p }
+    $r = $script:__r; $script:__r = $null
+    $pts = @(); if ($r) { $pts = @($r.Datos) }
+    if (-not $pts.Count) { Write-Host "   No se pudieron leer puntos de restauración. $(if ($r) { $r.Estado })" -ForegroundColor Yellow; Wait-FerKey; return }
+    foreach ($x in $pts | Select-Object -First 15) { Write-FerOption "$($x.Numero)" "$($x.Fecha)  $($x.Descripcion)" "- $($x.Tipo)" }
+    $v = Read-FerText 'Número del punto al que volver (Enter = cancelar)'
+    if ($v -notmatch '^\d+$' -or -not ($pts | Where-Object { $_.Numero -eq [int]$v })) { return }
+    $pt = $pts | Where-Object { $_.Numero -eq [int]$v } | Select-Object -First 1
+    Write-Host "`n   Se restaurará $($script:S.Target) al punto n.º $v «$($pt.Descripcion)» ($($pt.Fecha))." -ForegroundColor Yellow
+    Write-Host '   Los programas y drivers instalados después dejarán de funcionar. Los documentos no se tocan.' -ForegroundColor Yellow
+    Write-Host '   El cambio se aplica al reiniciar el equipo.' -ForegroundColor Yellow
+    $again = Read-FerText 'Para confirmar, vuelve a escribir el número del punto'
+    if ($again -ne $v) { Write-Host '   No coincide. Cancelado.' -ForegroundColor Gray; Wait-FerKey; return }
+    $now = Read-FerYesNo '¿Reiniciar el equipo automáticamente en 5 minutos para aplicarlo?'
+    $q = @{ RestoreToPoint = [int]$v }; if ($now) { $q.RebootIfNeeded = $true }
+    Start-FerExecRun $q "restaurar al punto n.º $v" -ReadOnly
+}
+
+function Show-FerExecMenu {
+    while ($true) {
+        Show-FerScreen 'EJECUTAR  (modifica el equipo remoto)'
+        Write-Host '   Cada acción que cambia algo crea antes un punto de restauración en el equipo destino.' -ForegroundColor Gray
+        Write-Host ''
+        Write-FerOption '1' 'Ejecutar un script de mi biblioteca' "- $(Get-FerScriptsDir)"
+        Write-FerOption '2' 'Ejecutar un script por ruta'
+        Write-FerOption '3' 'Instalar un programa (.msi / .exe)'
+        Write-FerOption '4' 'Instalar o actualizar con winget'
+        Write-FerOption '5' 'Windows Update' '- buscar o instalar actualizaciones y drivers'
+        Write-FerOption '6' 'Desplegar un paquete PSADT' '- PSAppDeployToolkit, silencioso'
+        Write-FerOption '7' 'Recetas de reparación' '- red, Windows Update, impresión, temporales, WMI, DISM/SFC...'
+        Write-FerOption '8' 'Ejecutar un comando suelto'
+        Write-FerOption '9' 'Deshacer' '- volver a un punto de restauración'
+        Write-FerOption '10' 'Ajustes del sistema' '- seguridad, red, rendimiento y privacidad, con deshacer uno a uno'
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 10)) {
+            '0' { return }
+            '1' { if (Test-FerTargetReady -Single) { Show-FerLibraryMenu } }
+            '2' {
+                $v = Read-FerText 'Ruta del script .ps1'
+                if ($v) { $a = Read-FerText 'Argumentos (opcional)'; $extra = @{ ScriptPath = $v }; if ($a) { $extra.ScriptArgs = @($a -split '\s+' | Where-Object { $_ }) }; Start-FerExecRun $extra "script $v" }
+            }
+            '3' {
+                $v = Read-FerText 'Ruta del instalador (.msi o .exe)'
+                if ($v) { $a = Read-FerText 'Argumentos silenciosos (ej. /S /quiet; vacío = ninguno)'; Start-FerExecRun @{ InstallerPath = $v; InstallerArgs = $a } "instalar $v" }
+            }
+            '4' { if (Test-FerTargetReady -Single) { Show-FerWingetMenu } }
+            '5' { if (Test-FerTargetReady -Single) { Show-FerWindowsUpdateMenu } }
+            '6' {
+                $v = Read-FerText 'Carpeta del paquete PSADT'
+                if ($v) {
+                    Write-FerOption '1' 'Instalar'; Write-FerOption '2' 'Desinstalar'; Write-FerOption '3' 'Reparar'
+                    $t = @{ '1' = 'Install'; '2' = 'Uninstall'; '3' = 'Repair' }[(Read-FerChoice '1', '2', '3')]
+                    Start-FerExecRun @{ PsadtPath = $v; PsadtDeploymentType = $t } "PSADT $t de $v"
+                }
+            }
+            '7' { if (Test-FerTargetReady -Single) { Show-FerRecipesMenu } }
+            '8' { $v = Read-FerText 'Comando (se ejecuta con cmd /c)'; if ($v) { Start-FerExecRun @{ Command = $v } "comando: $v" } }
+            '9' { Show-FerUndoMenu }
+            '10' { if (Test-FerTargetReady -Single) { Show-FerTweaksMenu } }
+        }
+    }
+}
+#endregion
+
+#region ---- informes e historial ----
+function Select-FerRunDir {
+    param([object[]]$Rows, [string]$Prompt = 'Elige uno')
+    $rows = @($Rows | Select-Object -First 20)
+    for ($i = 0; $i -lt $rows.Count; $i++) { Write-FerOption "$($i + 1)" "$($rows[$i].Fecha)  $($rows[$i].Equipo)  [$($rows[$i].Tipo)]" "- $($rows[$i].Estado), $($rows[$i].Hallazgos) hallazgos" }
+    Write-FerOption '0' 'Volver'
+    $c = Read-FerChoice (@('0') + (Get-FerRange 1 $rows.Count)) $Prompt
+    if ($c -eq '0') { return $null }
+    $rows[[int]$c - 1]
+}
+
+function Open-FerRunDir {
+    param([string]$Dir)
+    foreach ($f in 'informe.html', 'ejecucion.log') { $x = Join-Path $Dir $f; if (Test-Path -LiteralPath $x) { Start-Process $x; return } }
+    Start-Process $Dir
+}
+
+function Show-FerReportsMenu {
+    while ($true) {
+        Show-FerScreen 'Informes e historial'
+        Write-Host "   Carpeta de informes: $(Get-FerReportsRoot)" -ForegroundColor Gray
+        Write-Host ''
+        Write-FerOption '1' 'Últimos informes (todos los equipos)'
+        Write-FerOption '2' 'Historial del equipo actual'
+        Write-FerOption '3' 'Comparar las dos últimas auditorías del equipo actual'
+        Write-FerOption '4' 'Comparar dos auditorías a elegir'
+        Write-FerOption '5' 'Abrir la carpeta de informes'
+        Write-FerOption '6' 'Rarezas entre equipos de un lote' '- lo que solo tienen uno o dos equipos'
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 6)) {
+            '6' {
+                $lotes = @(Get-ChildItem -LiteralPath (Join-Path (Get-FerReportsRoot) '_lotes') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 15)
+                if (-not $lotes.Count) { Write-Host '   No hay lotes. Audita varios equipos a la vez (Equipos -> varios) para usar esta opción.' -ForegroundColor Yellow; Wait-FerKey; continue }
+                for ($i = 0; $i -lt $lotes.Count; $i++) {
+                    $n = @(Import-Csv -LiteralPath (Join-Path $lotes[$i].FullName 'indice.csv') -Encoding UTF8 -ErrorAction SilentlyContinue).Count
+                    Write-FerOption "$($i + 1)" $lotes[$i].Name "- $n equipos"
+                }
+                Write-FerOption '0' 'Volver'
+                $c = Read-FerChoice (@('0') + (Get-FerRange 1 $lotes.Count))
+                if ($c -eq '0') { continue }
+                $script:__r = $null
+                Invoke-FerSafe { $script:__r = Invoke-FerStackAnalysis -BatchDir $lotes[[int]$c - 1].FullName }
+                if ($script:__r) { Write-Host "   $($script:__r.Raros) elementos raros entre $($script:__r.Equipos) equipos." -ForegroundColor Cyan; Start-Process $script:__r.Informe }
+                $script:__r = $null; Wait-FerKey
+            }
+            '0' { return }
+            '1' {
+                $rows = @(Get-FerHistory | Sort-Object Fecha -Descending)
+                if (-not $rows.Count) { Write-Host '   Aún no hay informes.' -ForegroundColor Yellow; Wait-FerKey; continue }
+                $r = Select-FerRunDir $rows; if ($r) { Open-FerRunDir $r.Carpeta }
+            }
+            '2' {
+                if (-not (Test-FerTargetReady -Single)) { continue }
+                $rows = @(Get-FerHistory -ComputerName $script:S.Target -Client $script:S.Client | Sort-Object Fecha -Descending)
+                if (-not $rows.Count) { Write-Host "   No hay historial de $($script:S.Target)." -ForegroundColor Yellow; Wait-FerKey; continue }
+                $r = Select-FerRunDir $rows; if ($r) { Open-FerRunDir $r.Carpeta }
+            }
+            '3' {
+                if (-not (Test-FerTargetReady -Single)) { continue }
+                $out = Join-Path ([IO.Path]::GetTempPath()) ("fer-cambios-$([guid]::NewGuid().ToString('N').Substring(0, 6)).html")
+                $script:__r = $null
+                Invoke-FerSafe { $script:__r = Compare-FerAudit -ComputerName $script:S.Target -Client $script:S.Client -OutFile $out }
+                if ($script:__r) { Write-Host "   $($script:__r.NuevosHallazgos) nuevos, $($script:__r.HallazgosResueltos) resueltos." -ForegroundColor Cyan; Start-Process $out }
+                $script:__r = $null; Wait-FerKey
+            }
+            '4' {
+                $rows = @(Get-FerHistory | Where-Object { $_.Tipo -eq 'auditoria' } | Sort-Object Fecha -Descending)
+                if ($rows.Count -lt 2) { Write-Host '   Hacen falta al menos dos auditorías.' -ForegroundColor Yellow; Wait-FerKey; continue }
+                $a = Select-FerRunDir $rows 'Auditoría ANTERIOR'; if (-not $a) { continue }
+                $b = Select-FerRunDir $rows 'Auditoría POSTERIOR'; if (-not $b) { continue }
+                $out = Join-Path ([IO.Path]::GetTempPath()) ("fer-cambios-$([guid]::NewGuid().ToString('N').Substring(0, 6)).html")
+                Invoke-FerSafe { [void](Compare-FerAudit -Reference $a.Carpeta -Difference $b.Carpeta -OutFile $out); Start-Process $out }
+                Wait-FerKey
+            }
+            '5' { $d = Get-FerReportsRoot; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }; Start-Process $d }
+        }
+    }
+}
+#endregion
+
+#region ---- herramientas y ayuda ----
+function Show-FerSettingsMenu {
+    while ($true) {
+        Show-FerScreen 'Herramientas y ayuda'
+        Write-FerOption '1' 'Instalar / actualizar herramientas' '- Autoruns y Hayabusa, verificadas'
+        Write-FerOption '2' 'Comprobar puertos del equipo destino'
+        Write-FerOption '3' 'Abrir la carpeta de mis scripts'
+        Write-FerOption '4' 'Cambiar la carpeta de informes' "- actual: $(Get-FerReportsRoot)"
+        Write-FerOption '5' 'Cómo preparar un equipo para WinRM'
+        Write-FerOption '6' 'Dónde guarda Fer Toolkit cada cosa'
+        Write-FerOption '7' 'Clave de VirusTotal' "- $(if ($script:S.VtKey) { 'en memoria; cambiar o quitar' } else { 'sin clave; añadir' })"
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 7)) {
+            '7' { Write-Host ''; [void](Request-FerVtKey); Wait-FerKey }
+            '0' { return }
+            '1' { Invoke-FerSafe { Update-FerTools }; Wait-FerKey }
+            '2' { if (Test-FerTargetReady -Single) { Invoke-FerSafe { Test-FerTarget $script:S.Target | Format-List | Out-Host }; Wait-FerKey } }
+            '3' { $d = Get-FerScriptsDir; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }; Start-Process $d }
+            '4' {
+                $d = Read-FerText 'Nueva carpeta de informes (Enter = cancelar)'
+                if ($d) {
+                    Invoke-FerSafe {
+                        New-Item -ItemType Directory -Path $d -Force | Out-Null
+                        $v = @{}; foreach ($k in $script:SettingKeys) { $v[$k] = $script:S[$k] }; $v.Recent = @($script:S.Recent); $v.ReportsRoot = (Resolve-Path -LiteralPath $d).Path
+                        Save-FerSettings -Values $v
+                        Write-Host "   Informes en: $($v.ReportsRoot) (los anteriores siguen en la carpeta antigua)." -ForegroundColor Green
+                    }
+                    Wait-FerKey
+                }
+            }
+            '5' {
+                Write-Host ''
+                @(
+                    'EN EL EQUIPO DESTINO (PowerShell como administrador):',
+                    '   Enable-PSRemoting -Force',
+                    '   (si la red es "Pública": Enable-PSRemoting -Force -SkipNetworkProfileCheck)',
+                    '',
+                    'EN TU EQUIPO, si el destino NO está en un dominio (como administrador):',
+                    "   Set-Item WSMan:\localhost\Client\TrustedHosts -Value 'IP_o_nombre' -Concatenate -Force",
+                    '',
+                    'Para HTTPS (5986) hace falta un certificado y un listener HTTPS en el destino.',
+                    'En dominio: usa el nombre completo (FQDN) y la opción "Usar mi sesión actual".'
+                ) | ForEach-Object { Write-Host "   $_" }
+                Wait-FerKey
+            }
+            '6' {
+                Write-Host ''
+                @(
+                    "Informes ........ $(Get-FerReportsRoot)\[Cliente\]EQUIPO\<fecha>_auditoria|_ejecucion",
+                    "Historial ....... ...\EQUIPO\historial.csv  (cada auditoría se compara con la anterior)",
+                    "Lotes ........... $(Get-FerReportsRoot)\_lotes\<fecha>\indice.html",
+                    "Registro ........ $(Get-FerReportsRoot)\fertoolkit.log",
+                    "Configuración ... $(Get-FerConfigPath)  (sin credenciales ni claves)",
+                    "Herramientas .... $(Get-FerToolsDir)",
+                    "Tus scripts ..... $(Get-FerScriptsDir)",
+                    "Módulo .......... $script:Root"
+                ) | ForEach-Object { Write-Host "   $_" }
+                Wait-FerKey
+            }
+        }
+    }
+}
+#endregion
+
+function Start-FerToolkit {
+    <#
+    .SYNOPSIS
+        Menú interactivo numerado de Fer Toolkit.
+    .EXAMPLE
+        fer
+    #>
+    [CmdletBinding()] param()
+    Import-FerConfig
+    # Al iniciar se pide la clave de VirusTotal para toda la sesión (Enter = no usarlo). Al salir se olvida.
+    [void](Request-FerVtKey -Startup)
+    try {
+    while ($true) {
+        Show-FerScreen 'MENÚ PRINCIPAL'
+        Write-FerOption '1' 'Elegir equipo(s) destino' '- uno, varios, lista o dominio'
+        Write-FerOption '2' 'Auditoría' '- solo lectura'
+        Write-FerOption '3' 'Ejecutar' '- scripts, instalar, actualizar, reparar, deshacer'
+        Write-FerOption '4' 'Informes e historial' '- comparar con auditorías anteriores'
+        Write-FerOption '5' 'Herramientas y ayuda'
+        Write-FerOption '0' 'Salir'
+        switch (Read-FerChoice (Get-FerRange 0 5)) {
+            '0' { Save-FerConfig; Write-Host ''; return }
+            '1' { Select-FerTarget }
+            '2' { if (Test-FerTargetReady) { Show-FerAuditMenu } }
+            '3' { if (Test-FerTargetReady -Single) { Show-FerExecMenu } }
+            '4' { Show-FerReportsMenu }
+            '5' { Show-FerSettingsMenu }
+        }
+    }
+    }
+    finally { $script:S.VtKey = $null }
+}

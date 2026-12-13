@@ -1,0 +1,7 @@
+# Windows: los .cmd con saltos LF pueden fallar; todo el proyecto usa CRLF al descargarlo.
+* text=auto eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.wsb text eol=crlf

@@ -1,0 +1,25 @@
+<!--
+  Fer Toolkit en Windows Sandbox (Windows 10/11 Pro o Enterprise con la característica "Espacio aislado de Windows").
+  Doble clic para abrir una máquina desechable que ejecuta TODAS las pruebas, incluidas las de administrador.
+  Las rutas HostFolder deben ser absolutas: cámbialas por la carpeta donde clonaste el repositorio (aquí, C:\fer-toolkit).
+  El repositorio se monta en solo lectura; solo se escribe en tests\results.
+-->
+<Configuration>
+  <Networking>Enable</Networking>
+  <MemoryInMB>4096</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\fer-toolkit</HostFolder>
+      <SandboxFolder>C:\fer-ro</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\fer-toolkit\tests\results</HostFolder>
+      <SandboxFolder>C:\fer-resultados</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File C:\fer-ro\tests\sandbox\Start-InSandbox.ps1</Command>
+  </LogonCommand>
+</Configuration>

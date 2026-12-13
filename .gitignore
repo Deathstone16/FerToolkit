@@ -1,0 +1,15 @@
+# Dependencias y resultados de las pruebas
+tests/.deps/
+tests/results/
+
+# Nunca subir informes de clientes ni herramientas descargadas
+*-Informes/
+_lotes/
+tools/bin/
+*.zip
+*.evtx
+
+# Configuración local y secretos
+.env
+*.key
+config.json

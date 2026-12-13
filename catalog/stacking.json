@@ -1,0 +1,13 @@
+{
+  "_info": "Análisis de rarezas entre equipos (técnica 'stacking' / frecuencia mínima de Kansa): lo que aparece en muy pocos equipos de un lote suele ser lo que hay que mirar primero. Cada entrada indica la tabla de audit.json y las columnas que identifican un elemento.",
+  "stacks": [
+    { "Title": "Programas de inicio (Run/RunOnce/Inicio)", "Collector": "persistence", "Table": "RunKeys", "Columns": [ "Nombre", "Ruta" ] },
+    { "Title": "Carpeta Inicio", "Collector": "persistence", "Table": "Startup", "Columns": [ "Nombre", "Ruta" ] },
+    { "Title": "Tareas programadas", "Collector": "persistence", "Table": "Tasks", "Columns": [ "Tarea", "Ruta" ] },
+    { "Title": "Servicios no estándar", "Collector": "persistence", "Table": "Services", "Columns": [ "Servicio", "Ruta" ] },
+    { "Title": "Procesos (por ejecutable)", "Collector": "processes", "Table": "Processes", "Columns": [ "Ruta" ] },
+    { "Title": "Programas instalados", "Collector": "system", "Table": "Programs", "Columns": [ "Nombre" ] },
+    { "Title": "Administradores locales", "Collector": "system", "Table": "Admins", "Columns": [ "Name" ] },
+    { "Title": "Entradas de Autoruns", "Collector": "autoruns", "Table": "Entries", "Columns": [ "Entry", "Image Path" ] }
+  ]
+}

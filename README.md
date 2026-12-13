@@ -94,6 +94,7 @@ fer
 | **2 Auditoría** | Completa, rápida, conectividad en el tiempo, descargas y virus (VirusTotal), drivers, VPN, persistencia y eventos, **salud del hardware**, **configuraciones peligrosas**, **Active Directory**, **reglas Sigma (Hayabusa)**, **recolección forense**, personalizada. Con varios equipos se auditan en paralelo. |
 | **3 Ejecutar** | Tus scripts, script por ruta, instalador `.msi/.exe`, **winget** (buscar / instalar / actualizar todo), **Windows Update** (buscar / instalar / drivers), **paquetes PSADT**, **recetas de reparación**, comando suelto y **Deshacer** (volver a un punto de restauración). |
 | **4 Informes** | Últimos informes, historial del equipo, comparar las dos últimas auditorías o dos a elegir. |
+| **6 Red y dispositivos** | Nmap sobre cualquier dispositivo con IP o una red entera, y captura y análisis de tráfico con Wireshark. Ver [Red y dispositivos](#red-y-dispositivos-nmap-y-wireshark). |
 | **5 Herramientas** | Descargar Autoruns/Hayabusa, comprobar puertos (si no hay equipo, lo pide), carpeta de scripts, cambiar la carpeta de informes, cómo preparar WinRM, dónde se guarda cada cosa, clave de VirusTotal y **elegir / cambiar equipo destino**. |
 
 **IP y puerto:** al elegir un equipo, Fer Toolkit muestra su IP y pregunta el puerto; con Enter se usa el estándar (5985 WinRM, 5986 HTTPS, 22 SSH). También se puede escribir directamente `192.168.1.10:8585`. La cabecera de cada pantalla muestra siempre a qué IP, por qué tipo de conexión y por qué puerto se conecta. El puerto se recuerda en los equipos recientes. En la línea de comandos: `-Port`, por ejemplo `Invoke-FerAudit 192.168.1.10 -Port 8585` o `Test-FerTarget 192.168.1.10 -Port 8585`.
@@ -201,6 +202,47 @@ param([Parameter(Mandatory)][string]$Version, [string]$Modo = 'rapido')
 
 ---
 
+## Red y dispositivos (Nmap y Wireshark)
+
+Menú principal → **6**. No se limita a PCs: analiza **cualquier dispositivo con IP** (servidores, impresoras, routers, switches, cámaras y grabadores, NAS, centralitas, IoT, equipos industriales) o una red entera, y el tráfico que circula.
+
+| Opción | Qué hace |
+|---|---|
+| **1 Analizar con Nmap** | Dispositivos, puertos y servicios con su versión, sistema operativo, **tipo de dispositivo**, certificados, cifrados TLS, SMB, SNMP, UPnP, RDP y más. Perfiles: *rápido* (1000 puertos), *completo* (los 65535 TCP más UDP de gestión e IoT) y *vulnerabilidades* (CVE conocidas). |
+| **2 Descubrir dispositivos** | Quién hay conectado en la red, con MAC y fabricante. Propone la red de tu equipo. |
+| **3 Capturar el tráfico de este equipo** | Con Wireshark (dumpcap) o, sin Wireshark, con pktmon de Windows. Puedes filtrar una IP (por ejemplo, una impresora o una cámara). |
+| **4 Capturar el tráfico del equipo destino** | pktmon en el equipo remoto por WinRM. Trae la captura y la borra del destino. |
+| **5 Analizar un archivo de captura** | `.pcap` / `.pcapng` de Wireshark, pktmon, tcpdump, un router o un firewall. |
+| **6 Instalar Nmap y Wireshark** | Con winget. |
+
+El análisis de tráfico (con tshark de Wireshark) muestra:
+
+- protocolos, conversaciones y equipos (red privada o pública);
+- puertos de destino, consultas DNS, servidores TLS visitados y HTTP sin cifrar;
+- **protocolos inseguros**: Telnet, FTP, POP3, IMAP, HTTP, SNMP, TFTP, SMBv1, LLMNR, NetBIOS y UPnP;
+- **credenciales en texto plano**: solo se registra que existen y entre qué equipos, **nunca su contenido**;
+- **% de retransmisiones TCP**, que ayuda a diagnosticar redes lentas, Wi-Fi o cables.
+
+Todo usa el mismo informe que las auditorías: gravedad por reglas (`RED-*` y `TRAF-*` en `catalog\rules.json`), puntuación de riesgo, CSV, resumen para IA anonimizado, historial y **comparación con el análisis anterior** del mismo destino (dispositivos o puertos nuevos). Los análisis se guardan en `[Cliente\]RED_<destino>\<fecha>_red`, y las capturas en `EQUIPO\<fecha>_trafico`, junto con `captura.pcapng` para abrirla en Wireshark.
+
+Puntos a tener en cuenta:
+
+- **Solo observa.** Los perfiles de Nmap excluyen los scripts intrusivos, de fuerza bruta, de denegación de servicio, de explotación y los que consultan servicios externos. El catálogo se valida para que nadie añada uno por error.
+- **Administrador.** Sin él, Nmap no detecta sistema operativo, MAC ni UDP, y pktmon no captura. Para todo: PowerShell como administrador.
+- **Las capturas contienen datos del cliente**: trátalas como confidenciales. `.gitignore` excluye `*.pcap`, `*.pcapng` y `*.etl`.
+
+```powershell
+Invoke-FerNetScan 192.168.1.0/24 -ScanProfile descubrir -Client 'Gestoría López'
+Invoke-FerNetScan 192.168.1.50 -ScanProfile completo
+Invoke-FerNetScan 192.168.1.1, 192.168.1.20-30 -ScanProfile vulnerabilidades -Ports 80,443,8080
+Invoke-FerTrafficCapture -Seconds 120 -HostFilter 192.168.1.40
+Invoke-FerTrafficCapture PC-CLIENTE -Seconds 300 -UseCurrentUser
+Invoke-FerTrafficAnalysis C:\Capturas\oficina.pcapng
+Get-FerNetTools; Install-FerNetTools
+```
+
+---
+
 ## Uso sin menú (scripts y automatización)
 
 ```powershell
@@ -272,6 +314,7 @@ lib\library.ps1          biblioteca de scripts con metadatos
 lib\stacking.ps1         rarezas entre equipos
 lib\compare.ps1          comparar auditorías
 lib\batch.ps1            lotes en paralelo, equipos del dominio
+lib\netscan.ps1          Nmap (cualquier dispositivo con IP) y tráfico (tshark / pktmon)
 lib\tools.ps1            descarga verificada de Autoruns/Hayabusa
 lib\forensic.ps1         recolección forense
 lib\menu.ps1             menú (solo presenta: llama a los comandos públicos)
@@ -299,6 +342,7 @@ Estos son los patrones de diseño que usa:
 | PingCastle / PrivescCheck / Testimo | Gravedad por regla, puntuación por categoría y global = peor categoría | `catalog\rules.json`, `lib\scoring.ps1` |
 | PSWindowsUpdate | Tarea como SYSTEM, historial y exclusión de KB | `lib\actions.ps1` |
 | PSADT, Hayabusa, Autoruns | Se integran tal cual (descarga verificada por hash) | `lib\tools.ps1`, `lib\actions.ps1` |
+| Nmap, Wireshark (tshark/dumpcap), pktmon | Se usan tal cual; perfiles y puertos de riesgo en JSON, gravedad por reglas | `catalog\netscan.json`, `lib\netscan.ps1` |
 
 ## Pruebas
 
@@ -315,6 +359,7 @@ Estos son los patrones de diseño que usa:
 | `Unit` | Funciones con datos simulados: anonimización, HTML sin inyección, VirusTotal, punto de restauración, validación de winget, rutas e historial, comparación, gravedad y riesgo, ajustes aplicar/deshacer (registro redirigido a HKCU), paquetes, biblioteca, forense declarativo, rarezas |
 | `Integration` | Auditorías y ejecuciones reales contra el propio equipo, comparación automática, riesgo, forense, historial real de Windows Update, lote en paralelo, Hayabusa real |
 | `Remote` | Sesión remota real en bucle local (PowerShell 7 → 5.1): copia de archivos, permisos de la carpeta temporal, limpieza, Autoruns remoto, ajustes y argumentos con nombre a través de la sesión |
+| `Network` (Unit/Integration) | Nmap con una red de ejemplo (router, impresora, cámara vulnerable, servidor) y tshark simulado; Nmap y Wireshark reales contra este equipo si están instalados |
 | `Menu` | El menú con entradas simuladas, en 5.1 y 7 (también ajustes, biblioteca e historial de Windows Update) |
 | `Install` | Instalador (carpeta y ZIP), actualización y desinstalación en carpetas temporales |
 | `Admin` | Punto de restauración real, tareas como SYSTEM, Windows Update, Hayabusa en vivo |
@@ -338,8 +383,9 @@ En Windows 10/11 **Pro o Enterprise** también puedes usar `tests\sandbox\FerToo
 - **PingCastle** no se integra: su licencia exige pago para auditar a clientes. El módulo `ad` es propio.
 - **Velociraptor** no se integra: requiere administrador incluso para mostrar su versión. Se adoptó su idea de objetivos declarativos.
 - **Tactical RMM** no se integra: necesita un servidor y un agente instalado en cada equipo. Se adoptaron su biblioteca de scripts y la ejecución como SYSTEM.
+- Nmap y la captura se probaron contra este equipo. Antes de usarlos en clientes, prueba los perfiles *completo* y *vulnerabilidades* y la captura remota con pktmon (Windows 10 2004+ o Server 2022, como administrador) en una red de prueba. En redes grandes, el perfil *completo* puede tardar horas.
 - La puntuación de riesgo orienta la prioridad; no es una certificación. Los pesos se ajustan en `catalog\rules.json`.
 
 ## Créditos
 
-Integra o se inspira en [Sysinternals Autoruns](https://learn.microsoft.com/sysinternals/downloads/autoruns), [Hayabusa](https://github.com/Yamato-Security/hayabusa), [PSAppDeployToolkit](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit), [winget](https://github.com/microsoft/winget-cli), [WinUtil](https://github.com/ChrisTitusTech/winutil), [PrivescCheck](https://github.com/itm4n/PrivescCheck), [Kansa](https://github.com/davehull/Kansa) y [Pester](https://github.com/pester/Pester). Cada herramienta externa mantiene su propia licencia.
+Integra o se inspira en [Sysinternals Autoruns](https://learn.microsoft.com/sysinternals/downloads/autoruns), [Hayabusa](https://github.com/Yamato-Security/hayabusa), [PSAppDeployToolkit](https://github.com/PSAppDeployToolkit/PSAppDeployToolkit), [winget](https://github.com/microsoft/winget-cli), [Nmap](https://nmap.org), [Wireshark](https://www.wireshark.org), [WinUtil](https://github.com/ChrisTitusTech/winutil), [PrivescCheck](https://github.com/itm4n/PrivescCheck), [Kansa](https://github.com/davehull/Kansa) y [Pester](https://github.com/pester/Pester). Cada herramienta externa mantiene su propia licencia.

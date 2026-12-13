@@ -156,6 +156,14 @@ Describe 'Menú interactivo en <Exe>' -Tag Menu -ForEach $script:Hosts {
         $r.Out | Should -Match 'Equipo destino: 127\.0\.0\.2  \(WinRM HTTP, puerto 8585'
         (Get-Content $env:FER_CONFIG -Raw) | Should -Match '"Puerto":\s*8585'
     }
+    It 'red y dispositivos: muestra el estado de Nmap y Wireshark; analizar un archivo inexistente no rompe el menú' {
+        $r = Invoke-FerMenu $Exe @('6', '5', 'C:\no-existe\captura.pcapng', '', '0', '0')
+        $r.Out | Should -Match 'Red y dispositivos \(Nmap y Wireshark\)'
+        $r.Out | Should -Match 'Nmap: (sí|NO instalado)'
+        $r.Out | Should -Match 'Analizar un dispositivo o una red con Nmap'
+        $r.Out | Should -Match 'ERROR:'
+        $r.Err | Should -BeNullOrEmpty
+    }
     It 'la clave de la variable FER_VT_KEY se usa sin preguntar' {
         $env:FER_VT_KEY = $script:FakeVt
         try { $r = Invoke-FerMenu $Exe @('0') -VtAnswer @() } finally { Remove-Item env:FER_VT_KEY }

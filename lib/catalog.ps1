@@ -46,11 +46,28 @@ $script:CatalogValidators = @{
         param($c)
         foreach ($s in @($c.stacks)) { if (-not $s.Collector -or -not $s.Table -or -not @($s.Columns).Count) { throw "Entrada de rarezas incompleta: $($s.Title)" } }
     }
+    netscan  = {
+        param($c)
+        $ids = @{}
+        foreach ($p in @($c.profiles)) {
+            if ($p.Id -notmatch '^[a-z]+$') { throw "Perfil de Nmap con Id no válido: '$($p.Id)'." }
+            if ($ids.ContainsKey($p.Id)) { throw "Perfil de Nmap repetido: $($p.Id)." }; $ids[$p.Id] = $true
+            if (-not @($p.Args).Count) { throw "El perfil $($p.Id) no tiene argumentos." }
+            # Lo que nunca debe hacer un perfil: escribir fuera de la carpeta del informe ni usar scripts que alteran el destino.
+            foreach ($a in @($p.Args) + @($p.AdminArgs)) {
+                if ([string]$a -match '^-o[NXGSA]|^--(resume|datadir|script-args-file|iL|excludefile)') { throw "El perfil $($p.Id) usa '$a', que no está permitido." }
+            }
+            $sc = @($p.Args) + @($p.AdminArgs); $i = [array]::IndexOf($sc, '--script')
+            if ($i -ge 0 -and [string]$sc[$i + 1] -notmatch 'not \(intrusive') { throw "El perfil $($p.Id) debe excluir los scripts intrusivos de Nmap." }
+        }
+        foreach ($k in @($c.ports)) { if ([int]$k.Port -lt 1 -or [int]$k.Port -gt 65535 -or $k.Proto -notin 'tcp', 'udp' -or -not $k.Text) { throw "Puerto mal definido: $($k.Port)/$($k.Proto)." } }
+        foreach ($t in @($c.traffic)) { if ($t.Protocol -notmatch '^[a-z0-9\-]+$' -or -not $t.Title) { throw "Protocolo de tráfico mal definido: $($t.Protocol)." } }
+    }
 }
 
 function Get-FerCatalog {
     # Lee y valida un catálogo (con caché: se lee una vez por sesión).
-    param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking')][string]$Name, [switch]$NoCache)
+    param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking', 'netscan')][string]$Name, [switch]$NoCache)
     if (-not $NoCache -and $script:CatalogCache.ContainsKey($Name)) { return $script:CatalogCache[$Name] }
     $f = Join-Path $script:Root "catalog\$Name.json"
     if (-not (Test-Path -LiteralPath $f)) { throw "Falta el catálogo $f." }

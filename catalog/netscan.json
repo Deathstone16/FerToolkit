@@ -1,0 +1,91 @@
+{
+  "_info": "Análisis de red de cualquier dispositivo con IP (PC, servidor, impresora, router, cámara, NAS, IoT, industrial) con Nmap, y análisis de tráfico con Wireshark (tshark). Profiles: argumentos de Nmap de cada perfil; AdminArgs solo se añaden si Fer Toolkit corre como administrador (sin admin se usa --unprivileged). Nunca se usan scripts intrusivos, de fuerza bruta, de denegación de servicio, de explotación ni los que consultan servicios externos. Ports: puertos que merecen revisión y por qué (el texto lo clasifica catalog/rules.json). Traffic: protocolos que se buscan en una captura.",
+  "profiles": [
+    {
+      "Id": "descubrir",
+      "Title": "Descubrir dispositivos de una red",
+      "Description": "Qué equipos responden en la red, con su MAC y fabricante (si estás en la misma red). Rápido; no revisa puertos.",
+      "Args": ["-sn", "-T4"],
+      "AdminArgs": []
+    },
+    {
+      "Id": "rapido",
+      "Title": "Rápido",
+      "Description": "Los 1000 puertos TCP más usados, versión de cada servicio y scripts básicos seguros. Unos minutos por dispositivo.",
+      "Args": ["-sV", "-sC", "--top-ports", "1000", "-T4"],
+      "AdminArgs": ["-O", "--osscan-limit"]
+    },
+    {
+      "Id": "completo",
+      "Title": "Completo",
+      "Description": "Los 65535 puertos TCP y los UDP de gestión e IoT (UDP solo como administrador), versiones, sistema operativo, tipo de dispositivo, certificados, cifrados TLS, SMB, SNMP, UPnP y scripts seguros. Puede tardar bastante por dispositivo.",
+      "Args": ["-sV", "--version-intensity", "7", "-p", "T:1-65535,U:53,67,69,111,123,137,161,500,623,1434,1900,4500,5353,5683,10001,47808", "-T4", "--host-timeout", "90m", "--script", "(default or safe) and not (intrusive or dos or brute or exploit or external or broadcast)"],
+      "AdminArgs": ["-sS", "-sU", "-O", "--osscan-guess", "--traceroute"]
+    },
+    {
+      "Id": "vulnerabilidades",
+      "Title": "Vulnerabilidades conocidas",
+      "Description": "Versiones de servicios y comprobaciones de vulnerabilidades conocidas que no alteran el dispositivo (scripts vuln y safe).",
+      "Args": ["-sV", "--top-ports", "1000", "-T4", "--script", "vuln and safe and not (intrusive or dos or brute or exploit or external)"],
+      "AdminArgs": ["-O"]
+    }
+  ],
+  "ports": [
+    { "Port": 21, "Proto": "tcp", "Service": "FTP", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 23, "Proto": "tcp", "Service": "Telnet", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 69, "Proto": "udp", "Service": "TFTP", "Text": "transferencia de archivos sin autenticación" },
+    { "Port": 110, "Proto": "tcp", "Service": "POP3", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 143, "Proto": "tcp", "Service": "IMAP", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 512, "Proto": "tcp", "Service": "rexec", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 513, "Proto": "tcp", "Service": "rlogin", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 514, "Proto": "tcp", "Service": "rsh", "Text": "servicio en texto plano (usuario y contraseña viajan sin cifrar)" },
+    { "Port": 389, "Proto": "tcp", "Service": "LDAP", "Text": "directorio sin cifrar (revisa si se exigen firma o LDAPS)" },
+    { "Port": 161, "Proto": "udp", "Service": "SNMP", "Text": "gestión SNMP expuesta (revisa la comunidad y usa SNMPv3)" },
+    { "Port": 445, "Proto": "tcp", "Service": "SMB", "Text": "carpetas compartidas de Windows (no debe estar expuesto fuera de la red local)" },
+    { "Port": 139, "Proto": "tcp", "Service": "NetBIOS", "Text": "carpetas compartidas antiguas por NetBIOS" },
+    { "Port": 3389, "Proto": "tcp", "Service": "RDP", "Text": "Administración remota expuesta (escritorio remoto)" },
+    { "Port": 5900, "Proto": "tcp", "Service": "VNC", "Text": "Administración remota expuesta (VNC, a menudo sin cifrar)" },
+    { "Port": 5800, "Proto": "tcp", "Service": "VNC web", "Text": "Administración remota expuesta (VNC por web)" },
+    { "Port": 5985, "Proto": "tcp", "Service": "WinRM HTTP", "Text": "Administración remota expuesta (WinRM)" },
+    { "Port": 22, "Proto": "tcp", "Service": "SSH", "Text": "Administración remota expuesta (SSH; revisa que no admita contraseñas débiles)" },
+    { "Port": 8291, "Proto": "tcp", "Service": "MikroTik Winbox", "Text": "Administración remota expuesta (Winbox del router)" },
+    { "Port": 1433, "Proto": "tcp", "Service": "SQL Server", "Text": "Base de datos expuesta en la red" },
+    { "Port": 1521, "Proto": "tcp", "Service": "Oracle", "Text": "Base de datos expuesta en la red" },
+    { "Port": 3306, "Proto": "tcp", "Service": "MySQL/MariaDB", "Text": "Base de datos expuesta en la red" },
+    { "Port": 5432, "Proto": "tcp", "Service": "PostgreSQL", "Text": "Base de datos expuesta en la red" },
+    { "Port": 6379, "Proto": "tcp", "Service": "Redis", "Text": "Base de datos expuesta en la red (Redis suele no pedir contraseña)" },
+    { "Port": 27017, "Proto": "tcp", "Service": "MongoDB", "Text": "Base de datos expuesta en la red" },
+    { "Port": 9200, "Proto": "tcp", "Service": "Elasticsearch", "Text": "Base de datos expuesta en la red" },
+    { "Port": 11211, "Proto": "tcp", "Service": "Memcached", "Text": "Base de datos expuesta en la red" },
+    { "Port": 2049, "Proto": "tcp", "Service": "NFS", "Text": "carpetas compartidas NFS (revisa a quién se exportan)" },
+    { "Port": 873, "Proto": "tcp", "Service": "rsync", "Text": "copias rsync accesibles (revisa si piden autenticación)" },
+    { "Port": 111, "Proto": "tcp", "Service": "rpcbind", "Text": "servicio RPC de Unix expuesto" },
+    { "Port": 1900, "Proto": "udp", "Service": "UPnP/SSDP", "Text": "UPnP activo (puede abrir puertos en el router sin que nadie lo sepa)" },
+    { "Port": 5000, "Proto": "tcp", "Service": "UPnP / NAS", "Text": "UPnP o panel de NAS expuesto" },
+    { "Port": 554, "Proto": "tcp", "Service": "RTSP", "Text": "vídeo RTSP (cámara o grabador; revisa la contraseña por defecto)" },
+    { "Port": 37777, "Proto": "tcp", "Service": "DVR Dahua", "Text": "grabador de cámaras expuesto (revisa la contraseña por defecto y el firmware)" },
+    { "Port": 34567, "Proto": "tcp", "Service": "DVR XMeye", "Text": "grabador de cámaras expuesto (revisa la contraseña por defecto y el firmware)" },
+    { "Port": 9100, "Proto": "tcp", "Service": "Impresión directa (JetDirect)", "Text": "impresora acepta trabajos sin autenticación" },
+    { "Port": 631, "Proto": "tcp", "Service": "IPP", "Text": "servicio de impresión expuesto" },
+    { "Port": 502, "Proto": "tcp", "Service": "Modbus", "Text": "protocolo industrial sin autenticación" },
+    { "Port": 102, "Proto": "tcp", "Service": "Siemens S7", "Text": "protocolo industrial sin autenticación" },
+    { "Port": 47808, "Proto": "udp", "Service": "BACnet", "Text": "protocolo industrial sin autenticación (climatización, edificios)" },
+    { "Port": 20000, "Proto": "tcp", "Service": "DNP3", "Text": "protocolo industrial sin autenticación" },
+    { "Port": 1883, "Proto": "tcp", "Service": "MQTT", "Text": "mensajería IoT sin cifrar (revisa si pide contraseña)" },
+    { "Port": 2375, "Proto": "tcp", "Service": "Docker API", "Text": "Administración remota expuesta (API de Docker sin TLS: control total del servidor)" },
+    { "Port": 10000, "Proto": "tcp", "Service": "Webmin", "Text": "Administración remota expuesta (Webmin)" }
+  ],
+  "traffic": [
+    { "Protocol": "telnet", "Title": "Telnet", "Text": "en texto plano" },
+    { "Protocol": "ftp", "Title": "FTP", "Text": "en texto plano" },
+    { "Protocol": "pop", "Title": "POP3", "Text": "en texto plano" },
+    { "Protocol": "imap", "Title": "IMAP", "Text": "en texto plano" },
+    { "Protocol": "http", "Title": "HTTP", "Text": "en texto plano (navegación o paneles sin cifrar)" },
+    { "Protocol": "snmp", "Title": "SNMP", "Text": "en texto plano (comunidad visible)" },
+    { "Protocol": "tftp", "Title": "TFTP", "Text": "transferencia de archivos sin autenticación" },
+    { "Protocol": "smb", "Title": "SMBv1", "Text": "protocolo obsoleto (SMBv1)" },
+    { "Protocol": "llmnr", "Title": "LLMNR", "Text": "resolución de nombres por difusión (LLMNR, aprovechable para robar credenciales)" },
+    { "Protocol": "nbns", "Title": "NetBIOS (NBNS)", "Text": "resolución de nombres por difusión (NetBIOS, aprovechable para robar credenciales)" },
+    { "Protocol": "ssdp", "Title": "UPnP/SSDP", "Text": "UPnP activo en la red" }
+  ]
+}

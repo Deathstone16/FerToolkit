@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///C:/Program Files (x86)/Nmap/nmap.xsl" type="text/xsl"?>
+<!-- Red de ejemplo para las pruebas de Fer Toolkit (datos inventados, direcciones de documentación) -->
+<nmaprun scanner="nmap" args="nmap -sV -sC 192.0.2.0/28" start="1797185637" version="7.99" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1000" services="1-1000"/>
+<host><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.1" addrtype="ipv4"/><address addr="4C:5E:0C:11:22:33" addrtype="mac" vendor="Routerboard.com (MikroTik)"/>
+<hostnames><hostname name="router.local" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="23"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="telnet" product="MikroTik router telnetd" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="8291"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="unknown" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="closed" reason="reset" reason_ttl="64"/><service name="http" method="table" conf="3"/></port>
+</ports>
+<os><osmatch name="MikroTik RouterOS 6.40 - 7.1" accuracy="98" line="1"><osclass type="router" vendor="MikroTik" osfamily="RouterOS" osgen="6.X" accuracy="98"/></osmatch></os>
+<times srtt="1500" rttvar="500" to="100000"/>
+</host>
+<host><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.5" addrtype="ipv4"/><address addr="00:1B:A9:44:55:66" addrtype="mac" vendor="Brother Industries"/>
+<hostnames/>
+<ports>
+<port protocol="tcp" portid="9100"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="jetdirect" method="table" conf="3"/></port>
+<port protocol="tcp" portid="21"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="ftp" product="Brother printer ftpd" method="probed" conf="10"/>
+<script id="ftp-anon" output="Anonymous FTP login allowed (FTP code 230)"/></port>
+<port protocol="udp" portid="161"><state state="open" reason="udp-response" reason_ttl="64"/><service name="snmp" product="SNMPv1 server" extrainfo="public" method="probed" conf="10"/>
+<script id="snmp-sysdescr" output="Brother NC-8300h, Firmware Ver.1.10"/></port>
+</ports>
+<times srtt="2100" rttvar="500" to="100000"/>
+</host>
+<host><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.9" addrtype="ipv4"/><address addr="BC:AD:28:77:88:99" addrtype="mac" vendor="Hangzhou Hikvision Digital Technology"/>
+<ports>
+<port protocol="tcp" portid="554"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="rtsp" product="Hikvision 7513 POE IP camera rtspd" devicetype="webcam" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http" product="Hikvision IP Camera httpd" devicetype="webcam" method="probed" conf="10"/>
+<script id="http-vuln-cve2017-7921" output="&#xa;  VULNERABLE:&#xa;  Hikvision IP Camera Authentication Bypass&#xa;    State: VULNERABLE&#xa;    IDs:  CVE:CVE-2017-7921"/></port>
+</ports>
+<times srtt="3000" rttvar="500" to="100000"/>
+</host>
+<host><status state="up" reason="echo-reply" reason_ttl="128"/>
+<address addr="192.0.2.12" addrtype="ipv4"/>
+<hostnames><hostname name="srv-contabilidad" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="445"><state state="open" reason="syn-ack" reason_ttl="128"/><service name="microsoft-ds" method="table" conf="3"/></port>
+<port protocol="tcp" portid="3389"><state state="open" reason="syn-ack" reason_ttl="128"/><service name="ms-wbt-server" product="Microsoft Terminal Services" ostype="Windows" method="probed" conf="10"/>
+<script id="ssl-cert" output="Subject: commonName=srv-contabilidad&#xa;Issuer: commonName=srv-contabilidad&#xa;Not valid before: 2019-01-01T00:00:00&#xa;Not valid after:  2020-01-01T00:00:00"/>
+<script id="ssl-enum-ciphers" output="&#xa;  TLSv1.0: &#xa;    ciphers: &#xa;  TLSv1.2: &#xa;    ciphers: &#xa;  least strength: C"/></port>
+<port protocol="tcp" portid="1433"><state state="open" reason="syn-ack" reason_ttl="128"/><service name="ms-sql-s" product="Microsoft SQL Server 2012" version="11.00.2100" method="probed" conf="10"/></port>
+</ports>
+<hostscript><script id="smb2-security-mode" output="&#xa;  3.1.1: &#xa;    Message signing enabled but not required"/>
+<script id="smb-protocols" output="&#xa;  dialects: &#xa;    NT LM 0.12 (SMBv1) [dangerous, but default]&#xa;    2:1:0"/></hostscript>
+<os><osmatch name="Microsoft Windows Server 2008 R2 SP1" accuracy="95" line="1"><osclass type="general purpose" vendor="Microsoft" osfamily="Windows" osgen="2008" accuracy="95"/></osmatch></os>
+<times srtt="900" rttvar="500" to="100000"/>
+</host>
+<host><status state="down" reason="no-response" reason_ttl="0"/><address addr="192.0.2.14" addrtype="ipv4"/></host>
+<runstats><finished time="1797185653" elapsed="42.50" summary="Nmap done; 16 IP addresses (4 hosts up) scanned in 42.50 seconds" exit="success"/><hosts up="4" down="12" total="16"/></runstats>
+</nmaprun>

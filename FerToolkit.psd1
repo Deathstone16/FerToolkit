@@ -10,13 +10,14 @@
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport    = @('Start-FerToolkit', 'Invoke-FerAudit', 'Invoke-FerAuditBatch', 'Invoke-FerExec', 'Compare-FerAudit', 'Get-FerHistory',
         'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools',
-        'Get-FerTweak', 'Get-FerBundle', 'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis')
+        'Get-FerTweak', 'Get-FerBundle', 'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis',
+        'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools', 'Install-FerNetTools')
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @('fer')
     PrivateData          = @{
         PSData = @{
-            Tags       = @('Windows', 'Audit', 'WinRM', 'Helpdesk', 'Sysadmin', 'Security')
+            Tags       = @('Windows', 'Audit', 'WinRM', 'Helpdesk', 'Sysadmin', 'Security', 'Nmap', 'Wireshark', 'Network')
             ProjectUri = 'https://github.com/Deathstone16/FerToolkit'
         }
     }

@@ -791,6 +791,123 @@ function Show-FerReportsMenu {
 }
 #endregion
 
+#region ---- red y dispositivos ----
+function Show-FerNetResult {
+    param($R, [string]$What)
+    if (-not $R) { Wait-FerKey; return }
+    Write-Host ''
+    if ($R.Error) { Write-Host "   Atención: $($R.Error)" -ForegroundColor Yellow }
+    if ($null -ne $R.PSObject.Properties['Dispositivos'] -and $R.Dispositivos -ne $null) { Write-Host "   Dispositivos que responden: $($R.Dispositivos)  ·  Puertos abiertos: $($R.PuertosAbiertos)" -ForegroundColor Cyan }
+    Write-Host "   Hallazgos a revisar: $($R.Hallazgos)" -ForegroundColor $(if ($R.Hallazgos) { 'Yellow' } else { 'Green' })
+    $rc = @{ 'Alto' = 'Red'; 'Medio' = 'Yellow'; 'Bajo' = 'Green'; 'Sin riesgo' = 'Green' }[[string]$R.NivelRiesgo]
+    if ($rc) { Write-Host "   Riesgo: $($R.Riesgo)/100 ($($R.NivelRiesgo))" -ForegroundColor $rc }
+    if ($null -ne $R.Nuevos) { Write-Host "   Desde el análisis anterior de $($What): $($R.Nuevos) hallazgos nuevos, $($R.Resueltos) resueltos." -ForegroundColor Cyan }
+    if ($R.PSObject.Properties['Captura'] -and $R.Captura) { Write-Host "   Captura (ábrela con Wireshark; contiene datos del cliente): $($R.Captura)" -ForegroundColor Gray }
+    Write-Host "   Carpeta: $($R.Carpeta)" -ForegroundColor Gray
+    Write-Host ''
+    Write-FerOption '1' 'Abrir el informe (HTML)'
+    Write-FerOption '2' 'Abrir la carpeta'
+    Write-FerOption '3' 'Ver los cambios desde el análisis anterior' $(if (-not $R.Cambios) { '- no hay anterior' })
+    Write-FerOption '0' 'Volver'
+    switch (Read-FerChoice '0', '1', '2', '3') {
+        '1' { Start-Process $R.Informe }
+        '2' { Start-Process $R.Carpeta }
+        '3' { if ($R.Cambios) { Start-Process $R.Cambios } }
+    }
+}
+
+function Start-FerNetScanRun {
+    param([switch]$Discover)
+    $s = $script:S
+    $def = if ($Discover) { Get-FerLocalSubnet } elseif ($s.Target -and -not (Test-FerIsLocal $s.Target)) { if ($s.TargetIP) { $s.TargetIP } else { $s.Target } } else { '' }
+    Write-Host ''
+    $prompt = if ($Discover) { 'Red a recorrer, p. ej. 192.168.1.0/24 o 192.168.1.1-100' } else { 'Dispositivo(s) o red: IP, nombre, rango 192.168.1.1-50 o red 192.168.1.0/24, separados por coma' }
+    $v = Read-FerText "$prompt$(if ($def) { " (Enter = $def)" })"
+    if (-not $v) { $v = $def }
+    if (-not $v) { return }
+    $p = @{ Target = @($v -split '[,;\s]+' | Where-Object { $_ }); ScanProfile = 'descubrir' }
+    if (-not $Discover) {
+        $profs = @((Get-FerCatalog netscan).profiles | Where-Object Id -ne 'descubrir')
+        Write-Host "`n   Tipo de análisis:"
+        for ($i = 0; $i -lt $profs.Count; $i++) { Write-FerOption "$($i + 1)" $profs[$i].Title "- $($profs[$i].Description)" }
+        $p.ScanProfile = $profs[[int](Read-FerChoice (Get-FerRange 1 $profs.Count)) - 1].Id
+        $ports = Read-FerText 'Puertos concretos (Enter = los del perfil; p. ej. 80,443,8000-8100)'
+        if ($ports) { $p.Ports = $ports }
+    }
+    if ($s.Client) { $p.Client = $s.Client }
+    if ($s.ForAI) { $p.ForAI = $true }
+    Write-Host "`n   Analizando con Nmap; verás el progreso cada 30 s (Ctrl+C para cortar).`n" -ForegroundColor Gray
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerNetScan @p }
+    $r = $script:__r; $script:__r = $null
+    Show-FerNetResult $r 'esta red'
+}
+
+function Start-FerTrafficRun {
+    param([switch]$Local)
+    $s = $script:S
+    if (-not $Local) {
+        if (-not (Test-FerTargetReady -Single)) { return }
+        if (Test-FerIsLocal $s.Target) { $Local = $true }
+    }
+    Write-Host ''
+    $sec = Read-FerText 'Segundos de captura (Enter = 60; máximo 3600)'
+    $p = @{ Seconds = $(if ($sec -match '^\d+$' -and [int]$sec -ge 5 -and [int]$sec -le 3600) { [int]$sec } else { 60 }) }
+    if ($Local) {
+        $p.ComputerName = 'localhost'
+        $f = Read-FerText 'Solo el tráfico de una IP, p. ej. una impresora o cámara (Enter = todo)'
+        if ($f) { $p.HostFilter = $f }
+        if ($s.Client) { $p.Client = $s.Client }
+    }
+    else { $p += Get-FerConnSplat; $p.ComputerName = $s.Target }
+    if ($s.ForAI) { $p.ForAI = $true }
+    Write-Host "`n   Capturando $($p.Seconds) s$(if (-not $Local) { " en $($s.Target)" }). Mientras tanto, reproduce el problema o usa la red con normalidad.`n" -ForegroundColor Gray
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerTrafficCapture @p }
+    $r = $script:__r; $script:__r = $null
+    Show-FerNetResult $r 'este equipo'
+}
+
+function Start-FerTrafficFileRun {
+    Write-Host ''
+    $f = Read-FerText 'Ruta del archivo .pcap / .pcapng (Enter = cancelar)'
+    if (-not $f) { return }
+    $p = @{ Path = $f }
+    if ($script:S.Client) { $p.Client = $script:S.Client }
+    if ($script:S.ForAI) { $p.ForAI = $true }
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerTrafficAnalysis @p }
+    $r = $script:__r; $script:__r = $null
+    Show-FerNetResult $r 'esta captura'
+}
+
+function Show-FerNetMenu {
+    while ($true) {
+        Show-FerScreen 'Red y dispositivos (Nmap y Wireshark)'
+        $t = Get-FerNetTools
+        Write-Host "   Nmap: $(if ($t.Nmap) { "sí $($t.NmapVersion)" } else { 'NO instalado' })  ·  Wireshark: $(if ($t.Tshark) { "sí $($t.WiresharkVersion)" } else { 'NO instalado' })  ·  Npcap: $(Show-FerYesNo $t.Npcap)  ·  Administrador: $(Show-FerYesNo $t.Administrador)" -ForegroundColor DarkGray
+        if (-not $t.Administrador) { Write-Host '   Sin administrador Nmap no detecta sistema operativo, MAC ni UDP, y pktmon no captura. Para todo: PowerShell como administrador.' -ForegroundColor DarkGray }
+        Write-Host ''
+        Write-FerOption '1' 'Analizar un dispositivo o una red con Nmap' '- cualquier cosa con IP: PC, impresora, router, cámara, NAS, IoT'
+        Write-FerOption '2' 'Descubrir los dispositivos de una red' '- quién hay conectado, MAC y fabricante'
+        Write-FerOption '3' 'Capturar el tráfico de este equipo y analizarlo' '- Wireshark (dumpcap) o pktmon'
+        Write-FerOption '4' 'Capturar el tráfico del equipo destino y analizarlo' '- pktmon por WinRM, como administrador'
+        Write-FerOption '5' 'Analizar un archivo de captura' '- .pcap / .pcapng de Wireshark, pktmon, tcpdump, router'
+        Write-FerOption '6' 'Instalar Nmap y Wireshark' '- con winget'
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 6)) {
+            '0' { return }
+            '1' { Start-FerNetScanRun }
+            '2' { Start-FerNetScanRun -Discover }
+            '3' { Start-FerTrafficRun -Local }
+            '4' { Start-FerTrafficRun }
+            '5' { Start-FerTrafficFileRun }
+            '6' { Write-Host ''; Invoke-FerSafe { Install-FerNetTools | Format-List | Out-Host }; Wait-FerKey }
+        }
+    }
+}
+#endregion
+
 #region ---- herramientas y ayuda ----
 function Show-FerSettingsMenu {
     while ($true) {
@@ -884,8 +1001,10 @@ function Start-FerToolkit {
         Write-FerOption '3' 'Ejecutar' '- scripts, instalar, actualizar, reparar, deshacer'
         Write-FerOption '4' 'Informes e historial' '- comparar con auditorías anteriores'
         Write-FerOption '5' 'Herramientas y ayuda'
+        Write-FerOption '6' 'Red y dispositivos' '- Nmap (cualquier dispositivo con IP) y tráfico con Wireshark'
         Write-FerOption '0' 'Salir'
-        switch (Read-FerChoice (Get-FerRange 0 5)) {
+        switch (Read-FerChoice (Get-FerRange 0 6)) {
+            '6' { Show-FerNetMenu }
             '0' { Save-FerConfig; Write-Host ''; return }
             '1' { Select-FerTarget }
             '2' { if (Test-FerTargetReady) { Show-FerAuditMenu } }

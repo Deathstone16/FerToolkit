@@ -64,7 +64,7 @@ function Get-FerHostDir {
 }
 
 function New-FerRunDir {
-    param([Parameter(Mandatory)][string]$HostDir, [Parameter(Mandatory)][ValidateSet('auditoria', 'ejecucion')][string]$Kind, [datetime]$When = (Get-Date))
+    param([Parameter(Mandatory)][string]$HostDir, [Parameter(Mandatory)][ValidateSet('auditoria', 'ejecucion', 'red', 'trafico')][string]$Kind, [datetime]$When = (Get-Date))
     $base = Join-Path $HostDir ('{0:yyyyMMdd-HHmmss}_{1}' -f $When, $Kind)
     # Con el bloqueo, dos auditorías en paralelo (lotes) nunca eligen la misma carpeta en el mismo segundo.
     Invoke-FerLocked {
@@ -137,8 +137,8 @@ function Get-FerHistory {
 
 function Get-FerPreviousAudit {
     # Carpeta de la auditoría anterior de ese equipo (la más reciente que no sea la actual y tenga audit.json).
-    param([string]$HostDir, [string]$Exclude)
-    Get-ChildItem -LiteralPath $HostDir -Directory -Filter '*_auditoria*' -ErrorAction SilentlyContinue |
+    param([string]$HostDir, [string]$Exclude, [ValidateSet('auditoria', 'red', 'trafico')][string]$Kind = 'auditoria')
+    Get-ChildItem -LiteralPath $HostDir -Directory -Filter "*_$Kind*" -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -ne $Exclude -and (Test-Path -LiteralPath (Join-Path $_.FullName 'audit.json')) } |
         Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
 }

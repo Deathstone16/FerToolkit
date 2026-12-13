@@ -14,6 +14,7 @@
 #   lib\actions.ps1     recetas, winget, Windows Update, PSADT, puntos de restauración
 #   lib\exec.ps1        comando de ejecución (patrón Estrategia sobre las acciones)
 #   lib\batch.ps1       auditar varios equipos en paralelo
+#   lib\netscan.ps1     análisis de red de cualquier dispositivo con IP (Nmap) y de tráfico (Wireshark/tshark, pktmon)
 #   lib\menu.ps1        menú interactivo numerado
 #   collectors\*.ps1    código que corre EN el equipo auditado (solo lectura)
 
@@ -39,7 +40,7 @@ $script:Collectors = [ordered]@{
 }
 $script:CollectorOrder = @($script:Collectors.Keys)
 
-foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'virustotal', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'menu') {
+foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'virustotal', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'netscan', 'menu') {
     . (Join-Path $PSScriptRoot "lib\$f.ps1")
 }
 
@@ -47,5 +48,6 @@ Set-Alias -Name fer -Value Start-FerToolkit
 Export-ModuleMember -Alias fer -Function @(
     'Start-FerToolkit', 'Invoke-FerAudit', 'Invoke-FerAuditBatch', 'Invoke-FerExec', 'Compare-FerAudit', 'Get-FerHistory',
     'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools',
-    'Get-FerTweak', 'Get-FerBundle', 'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis'
+    'Get-FerTweak', 'Get-FerBundle', 'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis',
+    'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools', 'Install-FerNetTools'
 )

@@ -43,15 +43,19 @@ function ConvertTo-FerHtml {
     param($R)
     $sb = New-Object System.Text.StringBuilder
     $totalFlags = 0; foreach ($c in $R.Collectors) { $totalFlags += @($c.Flags).Count }
-    [void]$sb.AppendLine('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Fer Toolkit - Informe de auditoría</title><style>')
+    # Análisis de red y de tráfico usan el mismo informe con otro título (y sin equipo remoto que limpiar).
+    $title = if ($R.PSObject.Properties['ReportTitle'] -and $R.ReportTitle) { [string]$R.ReportTitle } else { 'Informe de auditoría (solo lectura)' }
+    $whoLabel = if ($R.PSObject.Properties['ReportTitle'] -and $R.ReportTitle) { 'Destino' } else { 'Equipo' }
+    $cleanTxt = if ($R.Cleanup) { " Limpieza del equipo remoto: <b>$(Get-FerEnc $R.Cleanup)</b>." } else { '' }
+    [void]$sb.AppendLine('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Fer Toolkit - ' + (Get-FerEnc $title) + '</title><style>')
     [void]$sb.AppendLine('body{font:14px/1.5 Segoe UI,system-ui,sans-serif;margin:0;background:#f4f6f8;color:#1b2430}header{background:#0e1116;color:#e6edf3;padding:20px 28px}h1{margin:0;font-size:20px}main{max-width:1200px;margin:0 auto;padding:20px}')
     [void]$sb.AppendLine('.card{background:#fff;border:1px solid #d7dde4;border-radius:10px;padding:14px 18px;margin:14px 0}h2{font-size:16px;margin:0 0 8px}summary{cursor:pointer;font-weight:600}table{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0}')
     [void]$sb.AppendLine('th,td{border:1px solid #e1e6ec;padding:4px 8px;text-align:left;vertical-align:top;word-break:break-word}th{background:#eef2f6}.flag{color:#8a4b00}.bad{color:#b42318;font-weight:600}.ok{color:#067647}.muted{color:#667085}</style></head><body>')
     $who = if ($R.HostName -and $R.HostName -ne $R.Target) { "$($R.HostName) ($($R.Target))" } else { [string]$R.Target }
     if ($R.Client) { $who = "$who · cliente: $($R.Client)" }
-    [void]$sb.AppendLine("<header><h1>Informe de auditoría (solo lectura)</h1><div>Equipo: <b>$(Get-FerEnc $who)</b> ·$(Get-FerEnc $R.Started) → $(Get-FerEnc $R.Finished) · Operador: $(Get-FerEnc $R.Operator)</div></header><main>")
+    [void]$sb.AppendLine("<header><h1>$(Get-FerEnc $title)</h1><div>${whoLabel}: <b>$(Get-FerEnc $who)</b> ·$(Get-FerEnc $R.Started) → $(Get-FerEnc $R.Finished) · Operador: $(Get-FerEnc $R.Operator)</div></header><main>")
     [void]$sb.AppendLine("<div class='card'><input id='q' type='search' placeholder='Filtrar todas las tablas (escribe un nombre, ruta, IP...)' style='width:100%;padding:8px;font-size:14px;box-sizing:border-box'><p class='muted'>Haz clic en el encabezado de una columna para ordenarla.</p></div>")
-    [void]$sb.AppendLine("<div class='card'><h2>Resumen</h2><p>Hallazgos a revisar: <b>$totalFlags</b>. Una marca significa <i>a revisar</i>, no es un veredicto de malware. Limpieza del equipo remoto: <b>$(Get-FerEnc $R.Cleanup)</b>.</p><table><tr><th>Módulo</th><th>Estado</th><th>Segundos</th><th>Hallazgos</th></tr>")
+    [void]$sb.AppendLine("<div class='card'><h2>Resumen</h2><p>Hallazgos a revisar: <b>$totalFlags</b>. Una marca significa <i>a revisar</i>, no es un veredicto de malware.$cleanTxt</p><table><tr><th>Módulo</th><th>Estado</th><th>Segundos</th><th>Hallazgos</th></tr>")
     foreach ($c in $R.Collectors) {
         $st = if ($c.Ok) { "<span class='ok'>OK</span>" } else { "<span class='bad'>Error: $(Get-FerEnc $c.Error)</span>" }
         [void]$sb.AppendLine("<tr><td>$(Get-FerEnc $c.Title)</td><td>$st</td><td>$($c.Seconds)</td><td>$(@($c.Flags).Count)</td></tr>")
@@ -152,7 +156,8 @@ function Add-FerCompareLink {
 function Get-FerSummaryText {
     param($R)
     $L = New-Object System.Collections.ArrayList
-    [void]$L.Add("RESUMEN DE AUDITORÍA (solo lectura) - equipo: $($R.Target)")
+    if ($R.PSObject.Properties['ReportTitle'] -and $R.ReportTitle) { [void]$L.Add("$(([string]$R.ReportTitle).ToUpper()) - destino: $($R.Target)") }
+    else { [void]$L.Add("RESUMEN DE AUDITORÍA (solo lectura) - equipo: $($R.Target)") }
     [void]$L.Add("Periodo de ejecución: $($R.Started) a $($R.Finished)")
     $sys = $R.Collectors | Where-Object { $_.Id -eq 'system' -and $_.Ok }
     if ($sys) { $i = $sys.Data.Info; [void]$L.Add("SO: $($i.SO) ($($i.Version)) | Dominio: $($i.Dominio) | Encendido: $($i.DiasEncendido) días | RAM: $($i.RAM_GB) GB") }

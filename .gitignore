@@ -13,3 +13,8 @@ tools/bin/
 .env
 *.key
 config.json
+
+# Capturas de tráfico (contienen datos de clientes)
+*.pcap
+*.pcapng
+*.etl

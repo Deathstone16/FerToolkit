@@ -481,6 +481,32 @@
       "Category": "Rendimiento"
     },
     {
+      "Id": "VT-DETECTADO",
+      "Pattern": "^VirusTotal: detectado como malicioso",
+      "Severity": "Crítica",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "VT-PROBABLE",
+      "Pattern": "^VirusTotal: probable amenaza",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "VT-DUDOSO",
+      "Pattern": "^VirusTotal: pocas detecciones",
+      "Severity": "Baja",
+      "Category": "Amenazas"
+    },
+    {
+      "Id": "VT-FALSO-POSITIVO",
+      "Pattern": "^VirusTotal: .*falso positivo casi seguro",
+      "Severity": "Info",
+      "Category": "Amenazas"
+    },
+    {
       "Id": "VT-MALICIOSO",
       "Pattern": "^VirusTotal: \\d+ motores marcan como malicioso",
       "Severity": "Crítica",
@@ -490,7 +516,7 @@
     {
       "Id": "VT-SOSPECHOSO",
       "Pattern": "^VirusTotal: .*sospechoso",
-      "Severity": "Media",
+      "Severity": "Baja",
       "Category": "Amenazas",
       "Mitre": "T1204"
     },
@@ -695,6 +721,12 @@
       "Mitre": "T1562.001"
     },
     {
+      "Id": "CFG-PWD-NOTREQD",
+      "Pattern": "indicador PASSWD_NOTREQD",
+      "Severity": "Baja",
+      "Category": "Cuentas"
+    },
+    {
       "Id": "CFG-SIN-PWD",
       "Pattern": "no exige contraseña|no requiere contraseña",
       "Severity": "Alta",
@@ -801,9 +833,36 @@
       "Category": "Mantenimiento"
     },
     {
+      "Id": "SIN-FIRMA-NOVERIF",
+      "Pattern": "sin firma válida \\((UnknownError|NotTrusted)\\)",
+      "Severity": "Baja",
+      "Category": "Amenazas"
+    },
+    {
+      "Id": "SIN-FIRMA-RIESGO",
+      "Pattern": "^(?!Autoruns).*(sin firma válida|sin firma verificada|sin firma digital|a revisar).*\\\\(Downloads|Descargas|Temp|Users\\\\Public|\\$Recycle\\.Bin|Windows\\\\Tasks)\\\\",
+      "Severity": "Media",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "TAREA-SCRIPT",
+      "Pattern": "^Tarea programada a revisar: .*(powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|-enc|bitsadmin|certutil)",
+      "Severity": "Media",
+      "Category": "Amenazas",
+      "Mitre": "T1053.005"
+    },
+    {
+      "Id": "TAREA-REVISAR",
+      "Pattern": "^Tarea programada a revisar",
+      "Severity": "Baja",
+      "Category": "Amenazas",
+      "Mitre": "T1053.005"
+    },
+    {
       "Id": "SIN-FIRMA",
       "Pattern": "^(?!Autoruns).*(sin firma válida|sin firma verificada|sin firma digital)",
-      "Severity": "Media",
+      "Severity": "Baja",
       "Category": "Amenazas",
       "Mitre": "T1553.002"
     }

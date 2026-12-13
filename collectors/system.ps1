@@ -57,7 +57,13 @@ foreach ($d in $disks) { if ($d.LibrePct -lt 10) { Add-Flag "Disco $($d.Unidad) 
 $last = $hotfixes | Where-Object { $_.InstalledOn } | Select-Object -First 1
 if ($last -and ((Get-Date) - [datetime]$last.InstalledOn).TotalDays -gt 90) { Add-Flag "La última revisión de parche instalada es de hace más de 90 días ($($last.InstalledOn))." }
 if ($admins.Count -gt 3) { Add-Flag "$($admins.Count) miembros en el grupo local de Administradores." }
-foreach ($u in $users) { if ($u.Enabled -and -not $u.PasswordRequired) { Add-Flag "La cuenta local '$($u.Name)' está habilitada y no exige contraseña." } }
+foreach ($u in $users) {
+    if (-not $u.Enabled -or $u.PasswordRequired) { continue }
+    # PasswordRequired = False es el indicador PASSWD_NOTREQD: Windows lo pone en la cuenta creada al instalar aunque
+    # tenga contraseña. Solo es grave si además nunca se le puso una (PasswordLastSet vacío).
+    if ($u.PasswordLastSet) { Add-Flag "La cuenta local '$($u.Name)' tiene contraseña (cambiada el $(([datetime]$u.PasswordLastSet).ToString('yyyy-MM-dd'))) pero Windows le permitiría quedarse sin ella (indicador PASSWD_NOTREQD, habitual en la cuenta creada al instalar)." }
+    else { Add-Flag "La cuenta local '$($u.Name)' está habilitada y no exige contraseña." }
+}
 foreach ($v in $bl) { if ($v.ProtectionStatus -eq 'Off' -and $v.MountPoint -eq $env:SystemDrive) { Add-Flag 'BitLocker sin protección en la unidad del sistema.' } }
 
 New-Result ([pscustomobject]@{

@@ -85,10 +85,14 @@ function ConvertTo-FerHtml {
         [void]$sb.AppendLine('</div>')
     }
     if (@($R.Vt).Count) {
-        [void]$sb.AppendLine("<div class='card'><h2>VirusTotal (solo se enviaron hashes)</h2><table><tr><th>Estado</th><th>Malic.</th><th>Sosp.</th><th>Origen</th><th>Ruta</th><th>Hash</th></tr>")
+        [void]$sb.AppendLine("<div class='card'><h2>VirusTotal (solo se enviaron hashes)</h2><p class='muted'>1-3 detecciones de unos 70 motores suelen ser falsos positivos (heurísticas con instaladores y herramientas de red). Se considera malicioso a partir de 10, o de 4 sin firma válida.</p><table><tr><th>Veredicto</th><th>Detecciones</th><th>Etiqueta</th><th>Firma</th><th>Origen</th><th>Ruta</th><th>Hash</th></tr>")
         foreach ($v in $R.Vt) {
-            $cls = if ($v.Maliciosos -gt 0) { 'bad' } else { '' }
-            [void]$sb.AppendLine("<tr><td class='$cls'>$(Get-FerEnc $v.Estado)</td><td>$($v.Maliciosos)</td><td>$($v.Sospechosos)</td><td>$(Get-FerEnc $v.Origen)</td><td>$(Get-FerEnc $v.Ruta)</td><td><a href='$(Get-FerEnc $v.Enlace)' rel='noopener noreferrer'>$(Get-FerEnc $v.Hash.Substring(0,[math]::Min(16,$v.Hash.Length)))…</a></td></tr>")
+            $verdict = if ($v.PSObject.Properties['Veredicto'] -and $v.Veredicto) { $v.Veredicto } else { $v.Estado }
+            $cls = if ($verdict -in 'Malicioso', 'Probable amenaza') { 'bad' } else { '' }
+            $tot = if ($v.PSObject.Properties['Total'] -and $v.Total) { " / $($v.Total)" } else { '' }
+            $sig = if ($v.PSObject.Properties['Firmante'] -and $v.Firmante) { $v.Firmante } elseif ($v.PSObject.Properties['FirmaLocal']) { $v.FirmaLocal } else { '' }
+            $lab = if ($v.PSObject.Properties['Etiqueta']) { $v.Etiqueta } else { '' }
+            [void]$sb.AppendLine("<tr><td class='$cls'>$(Get-FerEnc $verdict)</td><td>$($v.Maliciosos)$tot$(if ($v.Sospechosos) { " (+$($v.Sospechosos) sosp.)" })</td><td>$(Get-FerEnc $lab)</td><td>$(Get-FerEnc $sig)</td><td>$(Get-FerEnc $v.Origen)</td><td>$(Get-FerEnc $v.Ruta)</td><td><a href='$(Get-FerEnc $v.Enlace)' rel='noopener noreferrer'>$(Get-FerEnc $v.Hash.Substring(0,[math]::Min(16,$v.Hash.Length)))…</a></td></tr>")
         }
         [void]$sb.AppendLine('</table></div>')
     }
@@ -201,7 +205,7 @@ function Get-FerSummaryText {
     if (@($R.Vt).Count) {
         [void]$L.Add('== VirusTotal =='); $hits = @($R.Vt | Where-Object { $_.Maliciosos -gt 0 -or $_.Sospechosos -gt 0 })
         [void]$L.Add("  Hashes consultados: $(@($R.Vt).Count); con detecciones: $($hits.Count)")
-        foreach ($h in $hits) { [void]$L.Add("  - $($h.Estado) ($($h.Maliciosos) maliciosos/$($h.Sospechosos) sospechosos) $($h.Ruta) [$($h.Origen)]") }
+        foreach ($h in $hits) { [void]$L.Add("  - $(if ($h.PSObject.Properties['Veredicto'] -and $h.Veredicto) { $h.Veredicto } else { $h.Estado }) ($($h.Maliciosos)$(if ($h.PSObject.Properties['Total'] -and $h.Total) { " de $($h.Total)" }) maliciosos/$($h.Sospechosos) sospechosos) $($h.Ruta) [$($h.Origen)]") }
     }
     $L -join "`r`n"
 }

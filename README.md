@@ -145,6 +145,16 @@ En un dominio, usa el nombre completo (FQDN) y la opción «Usar mi sesión actu
 
 Opciones extra: **Autoruns** (Sysinternals), **Hayabusa** (miles de reglas Sigma sobre los registros de eventos), **recolección forense** (evtx, prefetch, tareas, Jump Lists, Amcache y SRUM, en un ZIP con sumas SHA-256; qué se recoge se define en `catalog\forensic.json`) y **VirusTotal** (solo se envían hashes, nunca archivos).
 
+**Cómo se lee VirusTotal.** Que 1-3 motores de unos 70 marquen un archivo suele ser un falso positivo (instaladores, herramientas de red como nmap o cloudflared, programas poco comunes). Por eso la gravedad depende de cuántos motores lo detectan y de si el archivo está firmado:
+
+| Detecciones | Sin firma válida | Con firma válida |
+|---|---|---|
+| 10 o más | Crítica (malicioso) | Crítica (malicioso) |
+| 4-9 | Alta (probable amenaza) | Baja (dudoso) |
+| 1-3 | Baja (dudoso: confirmar que viene del sitio oficial) | Info (falso positivo casi seguro) |
+
+Tampoco se tratan como amenaza: los programas sin firma que solo escuchan en `127.0.0.1`, las apps de Microsoft Store (van firmadas en su paquete), el consumidor WMI que trae Windows ni la cuenta creada al instalar que tiene contraseña pero conserva el indicador «contraseña no requerida». Un programa sin firma se marca como Media solo si está en Descargas, Temp u otra carpeta de riesgo; en el resto de carpetas es Baja.
+
 ### Gravedad y puntuación de riesgo
 
 Cada hallazgo recibe una **gravedad** (Crítica, Alta, Media, Baja, Info), una **categoría** (Amenazas, Configuración, Cuentas, Red, Hardware, Mantenimiento, Licencias, Cumplimiento), su **técnica MITRE ATT&CK** y, si existe, el **ajuste que lo corrige**. Las reglas están en `catalog\rules.json`: gana la primera expresión regular que coincide y, si ninguna coincide, se usa la gravedad por defecto del módulo.

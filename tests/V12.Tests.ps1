@@ -347,3 +347,39 @@ Describe 'Servidor MCP con una auditoría real' -Tag Integration, MCP {
         $o.informe | Should -Match '^R-[0-9a-f]{12}$'
     }
 }
+
+Describe 'Menos falsos positivos' -Tag Unit {
+    It 'VirusTotal: 1-3 detecciones no son críticas y el veredicto depende de la firma' {
+        InModuleScope FerToolkit {
+            Get-FerVtVerdict -Malicious 1 -Suspicious 0 -Signed $true | Should -Be 'Falso positivo probable'
+            Get-FerVtVerdict -Malicious 2 -Suspicious 0 -Signed $false | Should -Be 'Dudoso'
+            Get-FerVtVerdict -Malicious 6 -Suspicious 0 -Signed $false | Should -Be 'Probable amenaza'
+            Get-FerVtVerdict -Malicious 6 -Suspicious 0 -Signed $true | Should -Be 'Dudoso'
+            Get-FerVtVerdict -Malicious 25 -Suspicious 0 -Signed $true | Should -Be 'Malicioso'
+            Get-FerVtVerdict -Malicious 0 -Suspicious 0 -Signed $false | Should -Be 'Sin detecciones'
+        }
+    }
+    It 'VirusTotal: gravedad según el veredicto' {
+        InModuleScope FerToolkit {
+            $rows = @(
+                [pscustomobject]@{ Hash = 'A'; Origen = 'Descargas'; Ruta = 'cloudflared.msi'; Maliciosos = 1; Sospechosos = 0; Total = 61; Etiqueta = ''; FirmaLocal = 'Valid'; Firmante = 'Cloudflare, Inc.' }
+                [pscustomobject]@{ Hash = 'B'; Origen = 'Descargas'; Ruta = 'nmap.exe'; Maliciosos = 2; Sospechosos = 0; Total = 58; Etiqueta = ''; FirmaLocal = 'NotSigned'; Firmante = '' }
+                [pscustomobject]@{ Hash = 'C'; Origen = 'Proceso'; Ruta = 'x.exe'; Maliciosos = 6; Sospechosos = 0; Total = 70; Etiqueta = 'trojan.agent'; FirmaLocal = 'NotSigned'; Firmante = '' }
+                [pscustomobject]@{ Hash = 'D'; Origen = 'Proceso'; Ruta = 'y.exe'; Maliciosos = 30; Sospechosos = 0; Total = 70; Etiqueta = 'ransom'; FirmaLocal = 'Valid'; Firmante = 'X' }
+            )
+            $g = @((New-FerVtCollector $rows).Flags | ForEach-Object { (Get-FerFinding $_ 'virustotal').Gravedad })
+            $g | Should -Be @('Info', 'Baja', 'Alta', 'Crítica')
+        }
+    }
+    It 'Firmas, tareas y cuentas: gravedad proporcionada' {
+        InModuleScope FerToolkit {
+            (Get-FerFinding 'Proceso sin firma válida (NotSigned): postgres.exe x7 en C:\dev\bin\postgres.exe' 'processes').Gravedad | Should -Be 'Baja'
+            (Get-FerFinding 'Descarga ejecutable sin firma válida (UnknownError): C:\Users\u\Downloads\a.exe origen=' 'downloads').Gravedad | Should -Be 'Baja'
+            (Get-FerFinding 'Descarga ejecutable sin firma válida (NotSigned): C:\Users\u\Downloads\a.exe origen=' 'downloads').Gravedad | Should -Be 'Media'
+            (Get-FerFinding 'Tarea programada a revisar: \X -> C:\app\a.cmd run' 'persistence').Gravedad | Should -Be 'Baja'
+            (Get-FerFinding 'Tarea programada a revisar: \X -> powershell -enc AAAA' 'persistence').Gravedad | Should -Be 'Media'
+            (Get-FerFinding "La cuenta local 'u' tiene contraseña (cambiada el 2026-01-01) pero Windows le permitiría quedarse sin ella (indicador PASSWD_NOTREQD, habitual en la cuenta creada al instalar)." 'system').Gravedad | Should -Be 'Baja'
+            (Get-FerFinding "La cuenta local 'u' está habilitada y no exige contraseña." 'system').Gravedad | Should -Be 'Alta'
+        }
+    }
+}

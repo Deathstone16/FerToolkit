@@ -46,7 +46,7 @@ $services = @(Get-CimInstance Win32_Service | ForEach-Object {
 })
 
 $wmi = @(Get-CimInstance -Namespace root\subscription -ClassName __EventConsumer | ForEach-Object {
-    [pscustomobject]@{ Clase = $_.CimClass.CimClassName; Nombre = $_.Name }
+    [pscustomobject]@{ Clase = $_.CimClass.CimClassName; Nombre = $_.Name; DeWindows = ($_.Name -eq 'SCM Event Log Consumer' -and $_.CimClass.CimClassName -eq 'NTEventLogEventConsumer') }
 })
 
 $ifeo = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options' | ForEach-Object {
@@ -62,9 +62,9 @@ foreach ($i in $run + $startup) { if ($i.Revisar) { Add-Flag "Persistencia sin f
 foreach ($t in $tasks) { if ($t.Revisar) { Add-Flag "Tarea programada a revisar: $($t.Tarea) -> $($t.Comando)" } }
 foreach ($s in $services) {
     if ($s.Revisar -and $s.Ruta) { Add-Flag "Servicio sin firma válida: $($s.Servicio) ($($s.Firma)) -> $($s.Ruta)" }
-    if ($s.SinComillas) { Add-Flag "Servicio con ruta sin comillas (posible escalada): $($s.Servicio) -> $($s.Comando)" }
 }
-if ($wmi.Count) { Add-Flag "$($wmi.Count) consumidores de eventos WMI: confirmar que son legítimos (poco comunes fuera de software de gestión)." }
+$wmiOther = @($wmi | Where-Object { -not $_.DeWindows })
+if ($wmiOther.Count) { Add-Flag "$($wmiOther.Count) consumidores de eventos WMI: confirmar que son legítimos (poco comunes fuera de software de gestión)." }
 foreach ($x in $ifeo) { Add-Flag "IFEO Debugger en $($x.Programa): $($x.Debugger) (técnica de persistencia/secuestro)." }
 if ($wl.Shell -and $wl.Shell -ne 'explorer.exe') { Add-Flag "Winlogon Shell modificado: $($wl.Shell)" }
 if ($wl.Userinit -and $wl.Userinit -notmatch '^C:\\Windows\\system32\\userinit\.exe,?$') { Add-Flag "Winlogon Userinit inusual: $($wl.Userinit)" }

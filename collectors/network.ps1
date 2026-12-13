@@ -19,7 +19,7 @@ $conns = @(Get-NetTCPConnection | Where-Object { $_.State -in 'Established', 'Li
     [pscustomobject]@{
         Estado = [string]$_.State; Local = "$($_.LocalAddress):$($_.LocalPort)"; Remoto = "$($_.RemoteAddress):$($_.RemotePort)"
         PID = $_.OwningProcess; Proceso = $pr.Nombre; Ruta = $pr.Ruta; Firma = $pr.Firma; Externa = $ext
-        Revisar = [bool]($pr -and $pr.Revisar -and ($ext -or $_.State -eq 'Listen'))
+        Revisar = [bool]($pr -and $pr.Revisar -and ($ext -or ($_.State -eq 'Listen' -and $_.LocalAddress -notmatch '^(127\.|::1$)')))
     }
 })
 $dns = @(Get-DnsClientCache | Select-Object -First 300 Entry, Type, Data)

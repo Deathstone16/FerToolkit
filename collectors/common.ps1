@@ -27,9 +27,13 @@ function Get-FileTrust {
     if (-not $NoHash) { $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
     $signer = ''
     if ($sig.SignerCertificate) { $signer = $sig.SignerCertificate.Subject }
+    # Las apps de Microsoft Store (C:\Program Files\WindowsApps) van firmadas en su paquete MSIX, no en cada .exe,
+    # y esa carpeta solo la puede escribir el sistema: no son «sin firma».
+    $store = [bool]($Path -match '(?i)^[A-Z]:\\Program Files\\WindowsApps\\')
+    if ($store -and -not $signer) { $signer = 'Paquete de Microsoft Store (MSIX)' }
     $row = [pscustomobject]@{
         Path = $Path; Exists = $true; Signature = [string]$sig.Status; Signer = $signer; SHA256 = $hash
-        Risky = [bool]($Path -match $RiskyPath); Review = ([string]$sig.Status -ne 'Valid')
+        Risky = [bool]($Path -match $RiskyPath); Review = ([string]$sig.Status -ne 'Valid' -and -not $store)
     }
     $FerState.Cache[$key] = $row
     return $row

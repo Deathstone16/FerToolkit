@@ -62,7 +62,8 @@ function Invoke-FerVtLookup {
     foreach ($c in $list) {
         $i++
         Write-Progress -Activity 'Consultando VirusTotal (solo hashes)' -Status "$i de $($list.Count)" -PercentComplete (100 * $i / [math]::Max($list.Count, 1))
-        $row = [ordered]@{ Hash = $c.Hash; Origen = $c.Origen; Ruta = $c.Ruta; Estado = 'Error'; Maliciosos = 0; Sospechosos = 0; Limpios = 0; SinDeteccion = 0; Nombre = ''; Enlace = "https://www.virustotal.com/gui/file/$($c.Hash)" }
+        $row = [ordered]@{ Hash = $c.Hash; Origen = $c.Origen; Ruta = $c.Ruta; Estado = 'Error'; Veredicto = ''; Maliciosos = 0; Sospechosos = 0; Limpios = 0; SinDeteccion = 0; Total = 0
+            Etiqueta = ''; FirmaLocal = $(if ($c.PSObject.Properties['Firma']) { [string]$c.Firma } else { '' }); FirmaVT = ''; Firmante = ''; Nombre = ''; Enlace = "https://www.virustotal.com/gui/file/$($c.Hash)" }
         $done = $false; $tries = 0
         while (-not $done -and $tries -lt 2) {
             $tries++
@@ -70,8 +71,16 @@ function Invoke-FerVtLookup {
                 $r = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/files/$($c.Hash)" -Headers @{ 'x-apikey' = $ApiKey } -TimeoutSec 30 -ErrorAction Stop
                 $s = $r.data.attributes.last_analysis_stats
                 $row.Maliciosos = [int]$s.malicious; $row.Sospechosos = [int]$s.suspicious; $row.Limpios = [int]$s.harmless; $row.SinDeteccion = [int]$s.undetected
-                $row.Nombre = [string]$r.data.attributes.meaningful_name
-                $row.Estado = if ($row.Maliciosos -gt 0) { 'Malicioso' } elseif ($row.Sospechosos -gt 0) { 'Sospechoso' } else { 'Sin detecciones' }
+                $at = $r.data.attributes
+                $row.Total = $row.Maliciosos + $row.Sospechosos + $row.Limpios + $row.SinDeteccion
+                $row.Nombre = [string]$at.meaningful_name
+                if ($at.popular_threat_classification) { $row.Etiqueta = [string]$at.popular_threat_classification.suggested_threat_label }
+                if ($at.signature_info) {
+                    $row.FirmaVT = [string]$at.signature_info.verified
+                    $row.Firmante = [string](([string]$at.signature_info.signers -split ';')[0]).Trim()
+                }
+                $row.Veredicto = Get-FerVtVerdict -Malicious $row.Maliciosos -Suspicious $row.Sospechosos -Signed (($row.FirmaLocal -eq 'Valid') -or ($row.FirmaVT -eq 'Signed'))
+                $row.Estado = $row.Veredicto
                 $done = $true
             }
             catch {
@@ -90,15 +99,47 @@ function Invoke-FerVtLookup {
     @($out)
 }
 
+function Get-FerVtVerdict {
+    # Veredicto según cuántos motores lo detectan (de unos 60-70) y si el archivo está firmado. 1-3 detecciones son
+    # casi siempre falsos positivos de motores heurísticos (instaladores, herramientas de red, programas poco comunes).
+    #   Malicioso     >= 10 motores (aunque esté firmado: hay malware con certificados robados)
+    #   Probable      4-9 motores sin firma válida
+    #   Dudoso        1-3 sin firma, o 4-9 firmado
+    #   Falso positivo probable  1-3 con firma válida
+    param([int]$Malicious, [int]$Suspicious, [bool]$Signed)
+    if ($Malicious -ge 10) { return 'Malicioso' }
+    if ($Malicious -ge 4) { if ($Signed) { return 'Dudoso' } else { return 'Probable amenaza' } }
+    if ($Malicious -ge 1) { if ($Signed) { return 'Falso positivo probable' } else { return 'Dudoso' } }
+    if ($Suspicious -ge 3 -and -not $Signed) { return 'Dudoso' }
+    if ($Suspicious -gt 0) { return 'Falso positivo probable' }
+    'Sin detecciones'
+}
+
+function Format-FerVtFlag {
+    param($Row)
+    $n = "$($Row.Maliciosos)$(if ($Row.Total) { " de $($Row.Total)" }) motores"
+    if ($Row.Maliciosos -eq 0) { $n = "$($Row.Sospechosos)$(if ($Row.Total) { " de $($Row.Total)" }) motores (sospechoso)" }
+    $label = if ($Row.Etiqueta) { ", etiqueta '$($Row.Etiqueta)'" } else { '' }
+    $signer = if ($Row.Firmante) { " firmado por $($Row.Firmante)" } elseif ($Row.FirmaLocal -eq 'Valid') { ' con firma válida' } else { '' }
+    $where = "$($Row.Ruta) [$($Row.Origen)] hash $($Row.Hash)"
+    switch ($Row.Veredicto) {
+        'Malicioso' { "VirusTotal: detectado como malicioso por $n$label. $where" }
+        'Probable amenaza' { "VirusTotal: probable amenaza, $n lo detectan$label. Revisar y aislar si no es conocido. $where" }
+        'Dudoso' { "VirusTotal: pocas detecciones ($n$label), suele ser un falso positivo; confirmar que se descargó del sitio oficial. $where" }
+        'Falso positivo probable' { "VirusTotal: $n en un archivo$signer, falso positivo casi seguro. $where" }
+        default { $null }
+    }
+}
+
 function New-FerVtCollector {
     # Convierte los resultados de VirusTotal en un "recolector" más del informe (mismo formato que el resto).
     param([object[]]$Vt)
     $vt = @($Vt)
-    $flags = @($vt | Where-Object { $_.Maliciosos -gt 0 } | ForEach-Object { "VirusTotal: $($_.Maliciosos) motores marcan como malicioso $($_.Ruta) [$($_.Origen)] hash $($_.Hash)" })
-    $flags += @($vt | Where-Object { $_.Maliciosos -eq 0 -and $_.Sospechosos -gt 0 } | ForEach-Object { "VirusTotal: $($_.Sospechosos) motores lo marcan sospechoso: $($_.Ruta) [$($_.Origen)]" })
+    foreach ($v in $vt) { if (-not $v.PSObject.Properties['Veredicto'] -or -not $v.Veredicto) { $v | Add-Member -NotePropertyName Veredicto -NotePropertyValue (Get-FerVtVerdict -Malicious $v.Maliciosos -Suspicious $v.Sospechosos -Signed ($v.PSObject.Properties['FirmaLocal'] -and $v.FirmaLocal -eq 'Valid')) -Force } }
+    $flags = @($vt | ForEach-Object { Format-FerVtFlag $_ } | Where-Object { $_ })
     [pscustomobject]@{
         Id = 'virustotal'; Title = 'VirusTotal'; Ok = $true; Seconds = 0; Error = $null; Flags = $flags
-        Data = [pscustomobject]@{ Resumen = [pscustomobject]@{ Consultados = $vt.Count; Maliciosos = @($vt | Where-Object { $_.Maliciosos -gt 0 }).Count; Desconocidos = @($vt | Where-Object { $_.Estado -like 'Desconocido*' }).Count } }
+        Data = [pscustomobject]@{ Resumen = [pscustomobject]@{ Consultados = $vt.Count; Maliciosos = @($vt | Where-Object { $_.Veredicto -in 'Malicioso', 'Probable amenaza' }).Count; ConDeteccionesDudosas = @($vt | Where-Object { $_.Veredicto -in 'Dudoso', 'Falso positivo probable' }).Count; Desconocidos = @($vt | Where-Object { $_.Estado -like 'Desconocido*' }).Count } }
     }
 }
 
@@ -106,18 +147,18 @@ function Get-FerVtCandidates {
     param([object[]]$Results)
     $c = New-Object System.Collections.ArrayList
     $seen = @{}
-    $add = { param($h, $origen, $ruta) if ($h -and -not $seen.ContainsKey($h)) { $seen[$h] = $true; [void]$c.Add([pscustomobject]@{ Hash = $h; Origen = $origen; Ruta = $ruta }) } }
+    $add = { param($h, $origen, $ruta, $firma) if ($h -and -not $seen.ContainsKey($h)) { $seen[$h] = $true; [void]$c.Add([pscustomobject]@{ Hash = $h; Origen = $origen; Ruta = $ruta; Firma = [string]$firma }) } }
     $dl = $Results | Where-Object { $_.Id -eq 'downloads' -and $_.Ok }
     if ($dl) {
-        foreach ($f in @($dl.Data.Files | Where-Object { $_.Riesgoso -and $_.SHA256 -and $_.Firma -ne 'Valid' })) { & $add $f.SHA256 'Descargas (sin firma válida)' $f.Ruta }
+        foreach ($f in @($dl.Data.Files | Where-Object { $_.Riesgoso -and $_.SHA256 -and $_.Firma -ne 'Valid' })) { & $add $f.SHA256 'Descargas (sin firma válida)' $f.Ruta $f.Firma }
     }
     $ps = $Results | Where-Object { $_.Id -eq 'persistence' -and $_.Ok }
     if ($ps) {
-        foreach ($x in @($ps.Data.RunKeys) + @($ps.Data.Startup) + @($ps.Data.Tasks)) { if ($x.Revisar -and $x.SHA256) { & $add $x.SHA256 'Persistencia' $x.Ruta } }
+        foreach ($x in @($ps.Data.RunKeys) + @($ps.Data.Startup) + @($ps.Data.Tasks)) { if ($x.Revisar -and $x.SHA256) { & $add $x.SHA256 'Persistencia' $x.Ruta $x.Firma } }
     }
     $pr = $Results | Where-Object { $_.Id -eq 'processes' -and $_.Ok }
-    if ($pr) { foreach ($x in @($pr.Data.Processes | Where-Object { $_.Revisar -and $_.SHA256 })) { & $add $x.SHA256 'Proceso' $x.Ruta } }
-    if ($dl) { foreach ($f in @($dl.Data.Files | Where-Object { $_.Riesgoso -and $_.SHA256 })) { & $add $f.SHA256 'Descargas' $f.Ruta } }
+    if ($pr) { foreach ($x in @($pr.Data.Processes | Where-Object { $_.Revisar -and $_.SHA256 })) { & $add $x.SHA256 'Proceso' $x.Ruta $x.Firma } }
+    if ($dl) { foreach ($f in @($dl.Data.Files | Where-Object { $_.Riesgoso -and $_.SHA256 })) { & $add $f.SHA256 'Descargas' $f.Ruta $f.Firma } }
     @($c)
 }
 #endregion

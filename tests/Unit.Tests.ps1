@@ -76,8 +76,9 @@ Describe 'VirusTotal (simulado, sin conexión)' -Tag Unit {
         InModuleScope FerToolkit {
             Mock Invoke-RestMethod { [pscustomobject]@{ data = [pscustomobject]@{ attributes = [pscustomobject]@{ meaningful_name = 'x.exe'; last_analysis_stats = [pscustomobject]@{ malicious = 5; suspicious = 0; harmless = 1; undetected = 60 } } } } }
             $r = Invoke-FerVtLookup -Candidates @([pscustomobject]@{ Hash = ('a' * 64); Origen = 'o'; Ruta = 'r' }) -ApiKey 'k'
-            $r[0].Estado | Should -Be 'Malicioso'
+            $r[0].Estado | Should -Be 'Probable amenaza'   # 5 motores, sin firma
             $r[0].Maliciosos | Should -Be 5
+            $r[0].Total | Should -Be 66
         }
     }
     It 'distingue 404 (desconocido) y se detiene con 401 (clave mala)' {
@@ -106,7 +107,7 @@ Describe 'VirusTotal (simulado, sin conexión)' -Tag Unit {
     }
     It 'New-FerVtCollector genera hallazgos para maliciosos y sospechosos' {
         InModuleScope FerToolkit {
-            $c = New-FerVtCollector @([pscustomobject]@{ Maliciosos = 2; Sospechosos = 0; Ruta = 'a'; Origen = 'o'; Hash = 'h'; Estado = 'Malicioso' }, [pscustomobject]@{ Maliciosos = 0; Sospechosos = 1; Ruta = 'b'; Origen = 'o'; Hash = 'h2'; Estado = 'Sospechoso' })
+            $c = New-FerVtCollector @([pscustomobject]@{ Maliciosos = 12; Sospechosos = 0; Ruta = 'a'; Origen = 'o'; Hash = 'h'; Estado = 'Malicioso' }, [pscustomobject]@{ Maliciosos = 0; Sospechosos = 1; Ruta = 'b'; Origen = 'o'; Hash = 'h2'; Estado = 'Sospechoso' })
             @($c.Flags).Count | Should -Be 2
             $c.Data.Resumen.Maliciosos | Should -Be 1
         }

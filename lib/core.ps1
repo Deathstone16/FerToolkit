@@ -116,10 +116,19 @@ function Copy-FerFromTarget {
     Copy-Item @p
 }
 
+function Assert-FerRoot {
+    # Si Fer Toolkit se actualiza con una ventana abierta, la versión cargada en memoria apunta a una carpeta
+    # que el instalador ya borró: se avisa claro en vez de fallar archivo por archivo.
+    if (-not (Test-Path -LiteralPath (Join-Path $script:Root 'FerToolkit.psd1'))) {
+        throw "Fer Toolkit se actualizó mientras esta ventana estaba abierta (la versión $((Split-Path $script:Root -Leaf)) ya no está en el disco). Cierra esta ventana y abre una nueva, o escribe: Import-Module FerToolkit -Force; fer"
+    }
+}
+
 function Get-FerCollectorBlock {
     param([string]$File)
-    $common = Get-Content -LiteralPath (Join-Path $script:Root 'collectors\common.ps1') -Raw -Encoding UTF8
-    $body = Get-Content -LiteralPath (Join-Path $script:Root "collectors\$File") -Raw -Encoding UTF8
+    Assert-FerRoot
+    $common = Get-Content -LiteralPath (Join-Path $script:Root 'collectors\common.ps1') -Raw -Encoding UTF8 -ErrorAction Stop
+    $body = Get-Content -LiteralPath (Join-Path $script:Root "collectors\$File") -Raw -Encoding UTF8 -ErrorAction Stop
     [scriptblock]::Create("param(`$Opts)`n$common`n$body")
 }
 

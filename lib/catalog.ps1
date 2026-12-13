@@ -95,6 +95,7 @@ function Get-FerCatalog {
     param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking', 'netscan', 'lifecycle', 'baseline')][string]$Name, [switch]$NoCache)
     if (-not $NoCache -and $script:CatalogCache.ContainsKey($Name)) { return $script:CatalogCache[$Name] }
     $f = Join-Path $script:Root "catalog\$Name.json"
+    Assert-FerRoot
     if (-not (Test-Path -LiteralPath $f)) { throw "Falta el catálogo $f." }
     try { $c = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { throw "El catálogo $Name.json no es JSON válido: $($_.Exception.Message)" }
     & $script:CatalogValidators[$Name] $c

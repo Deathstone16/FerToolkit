@@ -122,7 +122,15 @@ try {
         & $exe -NoProfile -ExecutionPolicy Bypass -Command 'Import-Module FerToolkit; Update-FerTools'
     }
 
+    # Si esta ventana tenia cargada una version anterior, se cambia por la nueva (si no, seguiria usando la
+    # version vieja, cuya carpeta se acaba de borrar).
+    if (Get-Module FerToolkit) {
+        Remove-Module FerToolkit -Force -ErrorAction SilentlyContinue
+        try { Import-Module FerToolkit -Force -ErrorAction Stop; Write-Step "Esta ventana ya usa la version $version" }
+        catch { Write-Host '  ! Cierra esta ventana y abre una nueva para usar la version nueva.' -ForegroundColor Yellow }
+    }
     Write-Host "`n  Fer Toolkit $version instalado." -ForegroundColor Green
+    Write-Host '  Si tienes otras ventanas de Fer Toolkit abiertas, cierralas y vuelve a abrirlas.' -ForegroundColor Yellow
     Write-Host '  Para abrirlo: icono "Fer Toolkit" del escritorio, o escribe  fer  en PowerShell.' -ForegroundColor Green
     Write-Host '  Herramientas opcionales (Autoruns, Hayabusa): menu 5 > 1, o  Update-FerTools' -ForegroundColor Gray
 }

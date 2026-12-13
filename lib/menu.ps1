@@ -1099,6 +1099,7 @@ function Start-FerToolkit {
         fer
     #>
     [CmdletBinding()] param()
+    Assert-FerRoot
     Import-FerConfig
     # Al iniciar se pide la clave de VirusTotal para toda la sesión (Enter = no usarlo). Al salir se olvida.
     [void](Request-FerVtKey -Startup)

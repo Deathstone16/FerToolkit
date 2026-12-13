@@ -66,6 +66,7 @@ function Invoke-FerAudit {
         [string]$Client, [string]$ReportsRoot, [switch]$NoCompare,
         [switch]$ForAI, [int]$TimeoutSec = 3600, [switch]$PassThru
     )
+    Assert-FerRoot
     $started = Get-Date
     if (-not $Modules) { $Modules = $script:CollectorOrder }
     if (-not $ReportsRoot) { $ReportsRoot = Get-FerReportsRoot }

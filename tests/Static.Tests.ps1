@@ -18,9 +18,24 @@ Describe 'Archivos fuente' -Tag Static {
         [void][System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$err)
         @($err | ForEach-Object { "línea $($_.Extent.StartLineNumber): $($_.Message)" }) | Should -BeNullOrEmpty
     }
-    It '<Name> está en UTF-8 con BOM (Windows PowerShell 5.1 leería mal los acentos)' -ForEach $script:SourceFiles {
+    It '<Name> está en UTF-8 con BOM (Windows PowerShell 5.1 leería mal los acentos)' -ForEach ($script:SourceFiles | Where-Object Name -ne 'install.ps1') {
         $b = [IO.File]::ReadAllBytes($Path)
         ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) | Should -BeTrue
+    }
+    It 'install.ps1 es solo ASCII y sin BOM (irm | iex en Windows PowerShell 5.1 falla con la marca BOM)' {
+        $b = [IO.File]::ReadAllBytes((Join-Path $script:RepoRoot 'install.ps1'))
+        @($b | Where-Object { $_ -gt 127 }).Count | Should -Be 0
+    }
+    It 'install.ps1 se analiza sin errores tal como lo recibe irm (texto descargado, no archivo)' {
+        # Reproduce el fallo real: el texto se pasa a iex con el primer carácter que llegue (antes, U+FEFF).
+        $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $script:RepoRoot 'install.ps1')))
+        $err = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$err)
+        @($err) | Should -BeNullOrEmpty
+        $err = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput(([char]0xFEFF + $text), [ref]$null, [ref]$err)
+        # Documenta por qué: con la marca BOM delante, el mismo texto no se puede analizar.
+        @($err).Count | Should -BeGreaterThan 0
     }
     It '<Name> no usa Invoke-Expression' -ForEach $script:SourceFiles {
         # Se analiza el árbol de sintaxis (no el texto) para que un ejemplo en un comentario no cuente.

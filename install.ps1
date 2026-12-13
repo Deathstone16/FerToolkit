@@ -1,15 +1,17 @@
-﻿<#
+# Este archivo es solo ASCII y sin BOM a proposito: con 'irm | iex', Windows PowerShell 5.1 recibe la marca BOM
+# como un caracter mas y el script no se puede analizar. Los tests lo comprueban.
+<#
 .SYNOPSIS
     Instala o actualiza Fer Toolkit para el usuario actual (sin permisos de administrador).
 .DESCRIPTION
-    - Copia el módulo a Documentos\WindowsPowerShell\Modules y Documentos\PowerShell\Modules (funciona en 5.1 y 7).
-    - Borra versiones anteriores de Fer Toolkit del módulo (tus informes, scripts y configuración NO se tocan).
+    - Copia el modulo a Documentos\WindowsPowerShell\Modules y Documentos\PowerShell\Modules (funciona en 5.1 y 7).
+    - Borra versiones anteriores de Fer Toolkit del modulo (tus informes, scripts y configuracion NO se tocan).
     - Desbloquea los archivos descargados y, si hace falta, permite scripts locales para tu usuario (RemoteSigned).
-    - Crea un acceso directo "Fer Toolkit" en el escritorio y comprueba que el módulo carga.
+    - Crea un acceso directo "Fer Toolkit" en el escritorio y comprueba que el modulo carga.
 .EXAMPLE
     irm https://raw.githubusercontent.com/Deathstone16/FerToolkit/main/install.ps1 | iex
 .EXAMPLE
-    .\install.ps1 -WithTools          # desde una copia clonada; además descarga Autoruns y Hayabusa
+    .\install.ps1 -WithTools          # desde una copia clonada; ademas descarga Autoruns y Hayabusa
 #>
 [CmdletBinding()]
 param(
@@ -21,7 +23,7 @@ param(
     [switch]$NoShortcut,
     [switch]$NoExecutionPolicy
 )
-# Con "irm | iex" este script corre dentro de la sesión del técnico: se restaura su configuración al terminar.
+# Con "irm | iex" este script corre dentro de la sesion del tecnico: se restaura su configuracion al terminar.
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -50,9 +52,9 @@ try {
     }
     $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $Source 'FerToolkit.psd1')
     $version = [string]$manifest.ModuleVersion
-    Write-Step "Versión $version desde $Source"
+    Write-Step "Version $version desde $Source"
 
-    # 2. Destinos: módulos de usuario de Windows PowerShell 5.1 y de PowerShell 7
+    # 2. Destinos: modulos de usuario de Windows PowerShell 5.1 y de PowerShell 7
     if (-not $ModulesPath) {
         $docs = [Environment]::GetFolderPath('MyDocuments')
         $ModulesPath = @((Join-Path $docs 'WindowsPowerShell\Modules'), (Join-Path $docs 'PowerShell\Modules'))
@@ -74,15 +76,15 @@ try {
         Write-Step "Instalado en $dest"
     }
 
-    # 3. Política de ejecución: Windows trae 'Restricted' por defecto y no cargaría ningún módulo
+    # 3. Politica de ejecucion: Windows trae 'Restricted' por defecto y no cargaria ningun modulo
     if (-not $NoExecutionPolicy) {
         $eff = Get-ExecutionPolicy
         if ($eff -in 'Restricted', 'AllSigned', 'Undefined') {
             try {
                 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
-                Write-Step 'Política de ejecución de tu usuario: RemoteSigned (permite scripts locales; los descargados deben ir firmados o desbloqueados).'
+                Write-Step 'Politica de ejecucion de tu usuario: RemoteSigned (permite scripts locales; los descargados deben ir firmados o desbloqueados).'
             }
-            catch { Write-Host "  ! No se pudo cambiar la política ($($_.Exception.Message)). Usa FerToolkit.cmd, que no la necesita." -ForegroundColor Yellow }
+            catch { Write-Host "  ! No se pudo cambiar la politica ($($_.Exception.Message)). Usa FerToolkit.cmd, que no la necesita." -ForegroundColor Yellow }
         }
     }
 
@@ -95,7 +97,7 @@ try {
             $s = $sh.CreateShortcut($lnk)
             $s.TargetPath = $installed
             $s.WorkingDirectory = [Environment]::GetFolderPath('MyDocuments')
-            $s.Description = 'Fer Toolkit - auditoría y soporte remoto'
+            $s.Description = 'Fer Toolkit - auditoria y soporte remoto'
             $s.IconLocation = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe,0"
             $s.Save()
             Write-Step "Acceso directo creado: $lnk"
@@ -103,17 +105,17 @@ try {
         catch { Write-Host "  ! No se pudo crear el acceso directo: $($_.Exception.Message)" -ForegroundColor Yellow }
     }
 
-    # 5. Comprobación en un proceso nuevo (el que usará el técnico)
+    # 5. Comprobacion en un proceso nuevo (el que usara el tecnico)
     $exe = if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { 'pwsh.exe' } else { 'powershell.exe' }
     foreach ($mp in $ModulesPath) {
         $psd1 = Join-Path (Join-Path (Join-Path $mp 'FerToolkit') $version) 'FerToolkit.psd1'
         foreach ($e in @('powershell.exe') + @(Get-Command pwsh.exe -ErrorAction SilentlyContinue | ForEach-Object { 'pwsh.exe' })) {
             $check = & $e -NoProfile -ExecutionPolicy Bypass -Command "Import-Module '$psd1' -Force -ErrorAction Stop; (Get-Module FerToolkit).Version.ToString(); @(Get-Command -Module FerToolkit).Count" 2>&1
             $lines = @($check | ForEach-Object { [string]$_ })
-            if ($lines.Count -lt 2 -or $lines[-2] -ne $version -or [int]$lines[-1] -lt 10) { throw "El módulo no cargó correctamente en ${e}: $($lines -join ' ')" }
+            if ($lines.Count -lt 2 -or $lines[-2] -ne $version -or [int]$lines[-1] -lt 10) { throw "El modulo no cargo correctamente en ${e}: $($lines -join ' ')" }
         }
     }
-    Write-Step "Comprobado: el módulo carga en Windows PowerShell$(if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { ' y PowerShell 7' })"
+    Write-Step "Comprobado: el modulo carga en Windows PowerShell$(if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { ' y PowerShell 7' })"
 
     if ($WithTools) {
         Write-Step 'Descargando herramientas opcionales (Autoruns, Hayabusa)...'
@@ -122,7 +124,7 @@ try {
 
     Write-Host "`n  Fer Toolkit $version instalado." -ForegroundColor Green
     Write-Host '  Para abrirlo: icono "Fer Toolkit" del escritorio, o escribe  fer  en PowerShell.' -ForegroundColor Green
-    Write-Host '  Herramientas opcionales (Autoruns, Hayabusa): menú 5 > 1, o  Update-FerTools' -ForegroundColor Gray
+    Write-Host '  Herramientas opcionales (Autoruns, Hayabusa): menu 5 > 1, o  Update-FerTools' -ForegroundColor Gray
 }
 finally {
     if ($tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }

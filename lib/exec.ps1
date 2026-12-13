@@ -323,7 +323,7 @@ function Invoke-FerExec {
         [ValidateSet('WinRM', 'SSH')][string]$Transport = 'WinRM',
         [switch]$UseSSL,
         [ValidateSet('Default', 'Basic', 'Negotiate', 'NegotiateWithImplicitCredential', 'Credssp', 'Digest', 'Kerberos')][string]$Authentication,
-        [switch]$UseCurrentUser, [switch]$SkipCertCheck, [string]$UserName, [string]$KeyFilePath,
+        [switch]$UseCurrentUser, [switch]$SkipCertCheck, [string]$UserName, [string]$KeyFilePath, [ValidateRange(1, 65535)][int]$Port,
         [Parameter(ParameterSetName = 'Script', Mandatory)][string]$ScriptPath,
         # Lista (posicional) o hashtable (con nombre, p. ej. @{ Usuario = 'ana' }).
         [Parameter(ParameterSetName = 'Script')]$ScriptArgs,

@@ -343,6 +343,60 @@ Describe 'Rarezas entre equipos (stacking)' -Tag Unit {
     }
 }
 
+Describe 'Puerto de conexión personalizado' -Tag Unit {
+    It 'separa equipo:puerto y no toca nombres sin puerto ni IPv6' {
+        InModuleScope FerToolkit {
+            Split-FerHostPort '192.168.1.10:8585' | Should -Be @('192.168.1.10', 8585)
+            Split-FerHostPort 'PC-CLIENTE:5995' | Should -Be @('PC-CLIENTE', 5995)
+            Split-FerHostPort 'PC-CLIENTE' | Should -Be @('PC-CLIENTE', 0)
+            Split-FerHostPort 'fe80::1' | Should -Be @('fe80::1', 0)
+            Split-FerHostPort 'pc:99999' | Should -Be @('pc:99999', 0)
+        }
+    }
+    It 'el menú muestra el puerto real (estándar o personalizado) y lo pasa a los comandos' {
+        InModuleScope FerToolkit {
+            $s = $script:S; $old = @{} + $s
+            try {
+                $s.Transport = 'WinRM'; $s.UseSSL = $false; $s.Port = 0; $s.Credential = $null; $s.UseCurrentUser = $true; $s.Client = ''
+                Get-FerConnectionText | Should -Be 'WinRM HTTP, puerto 5985, sesión actual'
+                (Get-FerConnSplat).ContainsKey('Port') | Should -BeFalse
+                $s.UseSSL = $true; Get-FerEffectivePort | Should -Be 5986
+                $s.UseSSL = $false; $s.Port = 8585
+                Get-FerConnectionText | Should -Match 'puerto 8585 \(personalizado\)'
+                (Get-FerConnSplat).Port | Should -Be 8585
+                $s.Transport = 'SSH'; $s.Port = 0; Get-FerEffectivePort | Should -Be 22
+            }
+            finally { foreach ($k in @($old.Keys)) { $s[$k] = $old[$k] } }
+        }
+    }
+    It 'el puerto llega a New-PSSession (WinRM y SSH) y forma parte de la conexión de los comandos' {
+        InModuleScope FerToolkit {
+            Get-FerConnectionArgs -ComputerName 'pc' -Bound @{ Port = 8585; Transport = 'WinRM' } | ForEach-Object { $_.Port | Should -Be 8585 }
+            Mock New-PSSession { 'sesion' }
+            Mock Write-FerLog { }
+            New-FerConnection -ComputerName 'pc-remoto' -UseCurrentUser -Port 8585 | Out-Null
+            Should -Invoke New-PSSession -Times 1 -ParameterFilter { $Port -eq 8585 -and $ComputerName -eq 'pc-remoto' }
+            New-FerConnection -ComputerName 'pc-remoto' -UseCurrentUser | Out-Null
+            Should -Invoke New-PSSession -Times 1 -ParameterFilter { -not $PSBoundParameters.ContainsKey('Port') }
+            if ($PSVersionTable.PSVersion.Major -ge 7) {
+                New-FerConnection -ComputerName 'pc-remoto' -Transport SSH -Port 2222 | Out-Null
+                Should -Invoke New-PSSession -Times 1 -ParameterFilter { $HostName -eq 'pc-remoto' -and $Port -eq 2222 }
+            }
+        }
+        foreach ($c in 'Invoke-FerAudit', 'Invoke-FerAuditBatch', 'Invoke-FerExec', 'Test-FerTarget') { (Get-Command $c).Parameters.ContainsKey('Port') | Should -BeTrue -Because $c }
+    }
+    It 'Test-FerTarget comprueba también el puerto personalizado' {
+        $l = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+        $l.Start()
+        try {
+            $port = $l.LocalEndpoint.Port
+            $r = Test-FerTarget 127.0.0.1 -Port $port 6>$null 3>$null
+            $r."Puerto_$port" | Should -BeTrue
+        }
+        finally { $l.Stop() }
+    }
+}
+
 Describe 'Clave de VirusTotal del menú' -Tag Unit {
     It 'valida el formato sin enviarla a ningún sitio y la convierte a SecureString' {
         InModuleScope FerToolkit {

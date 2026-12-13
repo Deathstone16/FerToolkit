@@ -6,8 +6,10 @@ function Test-FerTarget {
         Comprueba requisitos para conectarse a un equipo (DNS, puertos WinRM/SSH/RDP, TrustedHosts).
     .EXAMPLE
         Test-FerTarget PC-CLIENTE
+    .EXAMPLE
+        Test-FerTarget 203.0.113.20 -Port 8585     # además comprueba un puerto WinRM/SSH no estándar
     #>
-    [CmdletBinding()] param([Parameter(Mandatory, Position = 0)][string]$ComputerName)
+    [CmdletBinding()] param([Parameter(Mandatory, Position = 0)][string]$ComputerName, [ValidateRange(1, 65535)][int[]]$Port)
     function Test-Port($h, $p) {
         try { $c = New-Object System.Net.Sockets.TcpClient; $ar = $c.BeginConnect($h, $p, $null, $null); $ok = $ar.AsyncWaitHandle.WaitOne(2500) -and $c.Connected; $c.Close(); $ok } catch { $false }
     }
@@ -17,8 +19,13 @@ function Test-FerTarget {
         Equipo = $ComputerName; IP = $ip; WinRM_HTTP_5985 = (Test-Port $ComputerName 5985); WinRM_HTTPS_5986 = (Test-Port $ComputerName 5986)
         SSH_22 = (Test-Port $ComputerName 22); RDP_3389 = (Test-Port $ComputerName 3389); TrustedHosts = $th
     }
+    $custom = @($Port | Where-Object { $_ -notin 5985, 5986, 22, 3389 } | Select-Object -Unique)
+    foreach ($p in $custom) { $r | Add-Member -NotePropertyName "Puerto_$p" -NotePropertyValue (Test-Port $ComputerName $p) }
     $r
-    if (-not $r.WinRM_HTTP_5985 -and -not $r.WinRM_HTTPS_5986 -and -not $r.SSH_22) {
+    if ($custom.Count -and -not @($custom | Where-Object { $r."Puerto_$_" }).Count) {
+        Write-FerLog "El puerto $($custom -join ', ') no responde: revisa la IP, la redirección del router o el firewall del cliente." 'WARN'
+    }
+    elseif (-not $custom.Count -and -not $r.WinRM_HTTP_5985 -and -not $r.WinRM_HTTPS_5986 -and -not $r.SSH_22) {
         Write-FerLog 'Ningún puerto de administración responde. En el destino: Enable-PSRemoting -Force (y revisar el firewall).' 'WARN'
     }
     if ($r.WinRM_HTTP_5985 -and $th -notmatch [regex]::Escape($ComputerName) -and $th -ne '*') {
@@ -40,6 +47,8 @@ function Invoke-FerAudit {
         Invoke-FerAudit 10.0.0.15 -UseSSL -SkipCertCheck -Modules health,hardening -UseTools -Hayabusa
     .EXAMPLE
         Invoke-FerAudit DC01 -UseCurrentUser -Modules ad,security
+    .EXAMPLE
+        Invoke-FerAudit 203.0.113.20 -Port 8585      # WinRM en un puerto no estándar
     #>
     [CmdletBinding()]
     param(
@@ -49,7 +58,7 @@ function Invoke-FerAudit {
         [switch]$UseSSL,
         [ValidateSet('Default', 'Basic', 'Negotiate', 'NegotiateWithImplicitCredential', 'Credssp', 'Digest', 'Kerberos')][string]$Authentication,
         [switch]$UseCurrentUser, [switch]$SkipCertCheck,
-        [string]$UserName, [string]$KeyFilePath,
+        [string]$UserName, [string]$KeyFilePath, [ValidateRange(1, 65535)][int]$Port,
         [ValidateSet('system', 'processes', 'persistence', 'network', 'connectivity', 'downloads', 'drivers', 'vpn', 'security', 'health', 'hardening', 'ad')][string[]]$Modules,
         [ValidateRange(1, 365)][int]$Days = 14, [ValidateRange(0, 3600)][int]$SampleSeconds = 0, [ValidateRange(1, 60)][int]$SampleIntervalSec = 5, [int]$DownloadsDays = 0,
         [switch]$DefenderScan, [switch]$NoDriverUpdateCheck, [switch]$UseTools, [switch]$Hayabusa, [switch]$Forensic,

@@ -4,6 +4,7 @@
 $script:S = @{
     Target = $null; Targets = @(); Client = ''; Transport = 'WinRM'; UseSSL = $false; SkipCert = $false; UseCurrentUser = $false
     Credential = $null; UserName = $null; KeyFile = $null
+    Port = 0; TargetIP = $null   # Port 0 = el estándar (5985 WinRM, 5986 HTTPS, 22 SSH)
     Days = 14; SampleSeconds = 0; VirusTotal = $false; UseTools = $false; ForAI = $false; DefenderScan = $false; DriverUpdateCheck = $true; ThrottleLimit = 4
     Recent = @()
     # Clave de VirusTotal: SOLO en memoria durante la sesión del menú (SecureString). No está en SettingKeys: nunca se guarda.
@@ -47,9 +48,38 @@ function Show-FerTargetLine {
     $s = $script:S
     $client = if ($s.Client) { "  · cliente: $($s.Client)" } else { '' }
     if (@($s.Targets).Count -gt 1) { Write-Host "   Destino: $(@($s.Targets).Count) equipos ($((@($s.Targets) | Select-Object -First 3) -join ', ')...)$client" -ForegroundColor Green; return }
-    if (-not $s.Target) { Write-Host '   Equipo destino: (ninguno)  -> elige uno con la opción 1' -ForegroundColor Yellow; return }
-    $how = if (Test-FerIsLocal $s.Target) { 'este equipo' } elseif ($s.Transport -eq 'SSH') { 'SSH' } else { 'WinRM' + $(if ($s.UseSSL) { ' HTTPS' }) + $(if ($s.UseCurrentUser) { ', sesión actual' } elseif ($s.Credential) { ', usuario ' + $s.Credential.UserName }) }
-    Write-Host "   Equipo destino: $($s.Target)  ($how)$client" -ForegroundColor Green
+    if (-not $s.Target) { Write-Host '   Equipo destino: (ninguno)  -> elige uno con la opción 1 del menú principal' -ForegroundColor Yellow; return }
+    if (Test-FerIsLocal $s.Target) { Write-Host "   Equipo destino: $($s.Target)  (este equipo, sin conexión remota)$client" -ForegroundColor Green; return }
+    $ip = if ($s.TargetIP -and $s.TargetIP -ne $s.Target) { "  IP $($s.TargetIP)" } else { '' }
+    Write-Host "   Equipo destino: $($s.Target)$ip  ($(Get-FerConnectionText))$client" -ForegroundColor Green
+}
+
+function Get-FerEffectivePort {
+    # Puerto que se usará de verdad: el elegido, o el estándar del tipo de conexión.
+    $s = $script:S
+    if ($s.Port) { return [int]$s.Port }
+    if ($s.Transport -eq 'SSH') { 22 } elseif ($s.UseSSL) { 5986 } else { 5985 }
+}
+
+function Get-FerConnectionText {
+    $s = $script:S
+    $kind = if ($s.Transport -eq 'SSH') { 'SSH' } elseif ($s.UseSSL) { 'WinRM HTTPS' } else { 'WinRM HTTP' }
+    $who = if ($s.Transport -eq 'SSH') { $(if ($s.UserName) { ', usuario ' + $s.UserName }) } elseif ($s.UseCurrentUser) { ', sesión actual' } elseif ($s.Credential) { ', usuario ' + $s.Credential.UserName }
+    "$kind, puerto $(Get-FerEffectivePort)$(if ($s.Port) { ' (personalizado)' })$who"
+}
+
+function Split-FerHostPort {
+    # "equipo:8585" o "192.168.1.10:8585" -> equipo + puerto. Una IPv6 (varios ':') no se toca.
+    param([string]$Name)
+    if ($Name -match '^([^:\[\]]+):(\d{1,5})$' -and [int]$Matches[2] -ge 1 -and [int]$Matches[2] -le 65535) { return @($Matches[1], [int]$Matches[2]) }
+    @($Name, 0)
+}
+
+function Resolve-FerTargetIP {
+    param([string]$Name)
+    $ip = $null
+    if ([System.Net.IPAddress]::TryParse($Name, [ref]$ip)) { return $Name }
+    try { ([System.Net.Dns]::GetHostAddresses($Name) | Where-Object AddressFamily -eq 'InterNetwork' | Select-Object -First 1).IPAddressToString } catch { $null }
 }
 
 function Write-FerOption {
@@ -150,14 +180,37 @@ function Get-FerRange { param([int]$From, [int]$To) @($From..$To | ForEach-Objec
 #endregion
 
 #region ---- seleccionar destino ----
-function Read-FerConnection {
+function Read-FerPort {
+    # Pregunta el puerto; Enter = el sugerido. Se guarda 0 cuando es el estándar del tipo de conexión.
+    param([int]$Suggested)
     $s = $script:S
-    $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.SkipCert = $false; $s.UserName = $null; $s.KeyFile = $null
+    $s.Port = 0
+    $std = Get-FerEffectivePort
+    $def = if ($Suggested) { $Suggested } else { $std }
+    for ($i = 0; $i -lt 3; $i++) {
+        $v = Read-FerText "Puerto (Enter = $def$(if ($def -eq $std) { ', el estándar' }))"
+        if (-not $v) { $v = "$def" }
+        if ($v -match '^\d{1,5}$' -and [int]$v -ge 1 -and [int]$v -le 65535) {
+            $s.Port = if ([int]$v -eq $std) { 0 } else { [int]$v }
+            return
+        }
+        Write-Host '   Puerto no válido (1-65535).' -ForegroundColor Yellow
+    }
+}
+
+function Read-FerConnection {
+    param([int]$SuggestedPort)
+    $s = $script:S
+    $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.SkipCert = $false; $s.UserName = $null; $s.KeyFile = $null; $s.Port = 0
     Write-Host "`n   Tipo de conexión:"
-    Write-FerOption '1' 'WinRM (HTTP, puerto 5985)' '- el más común'
+    Write-FerOption '1' 'WinRM (HTTP, puerto 5985)' '- el más común; después puedes indicar otro puerto'
     Write-FerOption '2' 'WinRM seguro (HTTPS, puerto 5986)'
     Write-FerOption '3' 'SSH' '- requiere PowerShell 7 y OpenSSH en el destino'
-    switch (Read-FerChoice '1', '2', '3') {
+    $choice = Read-FerChoice '1', '2', '3'
+    if ($choice -eq '2') { $s.UseSSL = $true }
+    if ($choice -eq '3') { $s.Transport = 'SSH' } else { $s.Transport = 'WinRM' }
+    Read-FerPort -Suggested $SuggestedPort
+    switch ($choice) {
         '1' { $s.Transport = 'WinRM' }
         '2' { $s.Transport = 'WinRM'; $s.UseSSL = $true; $s.SkipCert = (Read-FerYesNo 'Certificado autofirmado: ¿omitir la validación?') }
         '3' {
@@ -176,41 +229,55 @@ function Read-FerConnection {
 }
 
 function Set-FerTargets {
-    param([string[]]$Names, [string]$Client)
+    param([string[]]$Names, [string]$Client, [int]$Port)
     $s = $script:S
-    $Names = @($Names | Where-Object { $_ } | Select-Object -Unique)
+    # "equipo:puerto" indica un puerto propio (el primero que aparezca se propone para toda la conexión)
+    $clean = @()
+    foreach ($n in @($Names | Where-Object { $_ })) { $hp = Split-FerHostPort $n.Trim(); $clean += $hp[0]; if ($hp[1] -and -not $Port) { $Port = $hp[1] } }
+    $Names = @($clean | Select-Object -Unique)
     if (-not $Names.Count) { Write-Host '   No se indicó ningún equipo.' -ForegroundColor Yellow; return $false }
     $s.Targets = $Names
     $s.Target = $(if ($Names.Count -eq 1) { $Names[0] } else { $null })
     $s.Client = $Client
+    $s.TargetIP = $null
     if ($Names.Count -eq 1 -and (Test-FerIsLocal $Names[0])) {
-        $s.Target = 'localhost'; $s.Targets = @('localhost'); $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.Transport = 'WinRM'
+        $s.Target = 'localhost'; $s.Targets = @('localhost'); $s.Credential = $null; $s.UseCurrentUser = $false; $s.UseSSL = $false; $s.Transport = 'WinRM'; $s.Port = 0
         Write-Host '   Destino: este equipo (sin conexión remota).' -ForegroundColor Green
         return $true
     }
-    if (@($Names | Where-Object { -not (Test-FerIsLocal $_) }).Count) { Read-FerConnection }
     if ($Names.Count -eq 1) {
-        $s.Recent = @(@([pscustomobject]@{ Equipo = $Names[0]; Cliente = $Client }) + @($s.Recent | Where-Object { $_.Equipo -ne $Names[0] }) | Select-Object -First 8)
+        $s.TargetIP = Resolve-FerTargetIP $Names[0]
+        if ($s.TargetIP) { Write-Host "   $($Names[0]) -> IP $($s.TargetIP)" -ForegroundColor Gray }
+        else { Write-Host "   No se pudo resolver la IP de $($Names[0]) (se intentará igualmente)." -ForegroundColor Yellow }
+    }
+    if (@($Names | Where-Object { -not (Test-FerIsLocal $_) }).Count) { Read-FerConnection -SuggestedPort $Port }
+    if ($Names.Count -eq 1) {
+        $entry = [pscustomobject]@{ Equipo = $Names[0]; Cliente = $Client; Puerto = [int]$s.Port }
+        $s.Recent = @(@($entry) + @($s.Recent | Where-Object { $_.Equipo -ne $Names[0] }) | Select-Object -First 8)
         Save-FerConfig
     }
+    Write-Host "   Conexión: $(Get-FerConnectionText)" -ForegroundColor Green
     $true
 }
 
 function Select-FerTarget {
     $s = $script:S
     Show-FerScreen 'Elegir equipo(s) destino'
-    Write-FerOption '1' 'Un equipo' '- nombre, IP o "local"'
+    Write-FerOption '1' 'Un equipo' '- nombre, IP o "local"; con otro puerto: IP:puerto'
     Write-FerOption '2' 'Varios equipos' '- escribir separados por coma'
     Write-FerOption '3' 'Lista desde archivo' '- .txt (uno por línea) o .csv (columna Equipo)'
     Write-FerOption '4' 'Equipos del dominio (Active Directory)' '- desde un equipo unido al dominio'
     $recent = @($s.Recent)
-    for ($i = 0; $i -lt $recent.Count; $i++) { Write-FerOption "$($i + 5)" "Reciente: $($recent[$i].Equipo)" $(if ($recent[$i].Cliente) { "- $($recent[$i].Cliente)" }) }
+    for ($i = 0; $i -lt $recent.Count; $i++) {
+        $rp = if ($recent[$i].Puerto) { ":$($recent[$i].Puerto)" } else { '' }
+        Write-FerOption "$($i + 5)" "Reciente: $($recent[$i].Equipo)$rp" $(if ($recent[$i].Cliente) { "- $($recent[$i].Cliente)" })
+    }
     Write-FerOption '0' 'Volver'
     $c = Read-FerChoice (@('0') + (Get-FerRange 1 (4 + $recent.Count)))
     if ($c -eq '0') { return }
-    $names = @(); $client = $s.Client
+    $names = @(); $client = $s.Client; $port = 0
     switch ($c) {
-        '1' { $names = @(Read-FerText 'Equipo (nombre, IP o "local")') }
+        '1' { $names = @(Read-FerText 'Equipo (nombre, IP o "local"; otro puerto: 192.168.1.10:8585)') }
         '2' { $names = @((Read-FerText 'Equipos separados por coma') -split '[,;\s]+') }
         '3' { $f = Read-FerText 'Ruta del archivo'; if ($f) { Invoke-FerSafe { $script:__r = Read-FerComputerList $f }; $names = @($script:__r); $script:__r = $null } }
         '4' {
@@ -220,18 +287,27 @@ function Select-FerTarget {
             $names = @($script:__r); $script:__r = $null
             Write-Host "   Encontrados: $($names.Count) equipos." -ForegroundColor Gray
         }
-        default { $r = $recent[[int]$c - 5]; $names = @($r.Equipo); $client = [string]$r.Cliente }
+        default { $r = $recent[[int]$c - 5]; $names = @($r.Equipo); $client = [string]$r.Cliente; if ($r.Puerto) { $port = [int]$r.Puerto } }
     }
     if ([int]$c -le 4) {
         $cl = Read-FerText "Cliente (para agrupar informes; Enter = $(if ($s.Client) { "'$($s.Client)'" } else { 'ninguno' }), '-' = ninguno)"
         if ($cl -eq '-') { $client = '' } elseif ($cl) { $client = $cl }
     }
-    if (-not (Set-FerTargets -Names $names -Client $client)) { Wait-FerKey; return }
+    if (-not (Set-FerTargets -Names $names -Client $client -Port $port)) { Wait-FerKey; return }
     if ($s.Target -and -not (Test-FerIsLocal $s.Target)) {
         Write-Host ''
-        if (Read-FerYesNo '¿Comprobar ahora los puertos del destino?') { Invoke-FerSafe { Test-FerTarget $s.Target | Format-List | Out-Host } }
+        if (Read-FerYesNo '¿Comprobar ahora los puertos del destino?') { Invoke-FerTargetCheck }
     }
     Wait-FerKey
+}
+
+function Invoke-FerTargetCheck {
+    # Comprueba los puertos habituales y, si se eligió uno propio, también ese.
+    $s = $script:S
+    $p = @{ ComputerName = $s.Target }
+    if ($s.Port) { $p.Port = [int]$s.Port }
+    Write-Host "   Comprobando $($s.Target)$(if ($s.TargetIP -and $s.TargetIP -ne $s.Target) { " ($($s.TargetIP))" }), conexión elegida: $(Get-FerConnectionText)" -ForegroundColor Gray
+    Invoke-FerSafe { Test-FerTarget @p | Format-List | Out-Host }
 }
 
 function Test-FerTargetReady {
@@ -253,6 +329,7 @@ function Get-FerConnSplat {
     if ($s.UseCurrentUser) { $c.UseCurrentUser = $true } elseif ($s.Credential) { $c.Credential = $s.Credential }
     if ($s.UserName) { $c.UserName = $s.UserName }
     if ($s.KeyFile) { $c.KeyFilePath = $s.KeyFile }
+    if ($s.Port) { $c.Port = [int]$s.Port }
     if ($s.Client) { $c.Client = $s.Client }
     $c
 }
@@ -725,12 +802,18 @@ function Show-FerSettingsMenu {
         Write-FerOption '5' 'Cómo preparar un equipo para WinRM'
         Write-FerOption '6' 'Dónde guarda Fer Toolkit cada cosa'
         Write-FerOption '7' 'Clave de VirusTotal' "- $(if ($script:S.VtKey) { 'en memoria; cambiar o quitar' } else { 'sin clave; añadir' })"
+        Write-FerOption '8' 'Elegir / cambiar equipo destino' '- IP, puerto WinRM/SSH y credenciales'
         Write-FerOption '0' 'Volver'
-        switch (Read-FerChoice (Get-FerRange 0 7)) {
+        switch (Read-FerChoice (Get-FerRange 0 8)) {
             '7' { Write-Host ''; [void](Request-FerVtKey); Wait-FerKey }
+            '8' { Select-FerTarget }
             '0' { return }
             '1' { Invoke-FerSafe { Update-FerTools }; Wait-FerKey }
-            '2' { if (Test-FerTargetReady -Single) { Invoke-FerSafe { Test-FerTarget $script:S.Target | Format-List | Out-Host }; Wait-FerKey } }
+            '2' {
+                # Sin equipo elegido, se elige aquí mismo (antes obligaba a volver al menú principal)
+                if (-not $script:S.Target -and -not @($script:S.Targets).Count) { Select-FerTarget; if (-not $script:S.Target) { continue } }
+                if (Test-FerTargetReady -Single) { Invoke-FerTargetCheck; Wait-FerKey }
+            }
             '3' { $d = Get-FerScriptsDir; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }; Start-Process $d }
             '4' {
                 $d = Read-FerText 'Nueva carpeta de informes (Enter = cancelar)'
@@ -755,6 +838,10 @@ function Show-FerSettingsMenu {
                     "   Set-Item WSMan:\localhost\Client\TrustedHosts -Value 'IP_o_nombre' -Concatenate -Force",
                     '',
                     'Para HTTPS (5986) hace falta un certificado y un listener HTTPS en el destino.',
+                    'OTRO PUERTO (en el destino, como administrador; abre ese puerto en el firewall):',
+                    '   dir WSMan:\localhost\Listener',
+                    '   Set-Item WSMan:\localhost\Listener\<nombre_del_listener>\Port 8585',
+                    '   Luego, en Fer Toolkit, al elegir el equipo indica el puerto (o escribe IP:8585).',
                     'En dominio: usa el nombre completo (FQDN) y la opción "Usar mi sesión actual".'
                 ) | ForEach-Object { Write-Host "   $_" }
                 Wait-FerKey

@@ -82,7 +82,7 @@ function Invoke-FerAuditBatch {
         [ValidateRange(1, 32)][int]$ThrottleLimit = 4,
         [pscredential]$Credential, [ValidateSet('WinRM', 'SSH')][string]$Transport = 'WinRM', [switch]$UseSSL,
         [ValidateSet('Default', 'Basic', 'Negotiate', 'NegotiateWithImplicitCredential', 'Credssp', 'Digest', 'Kerberos')][string]$Authentication,
-        [switch]$UseCurrentUser, [switch]$SkipCertCheck, [string]$UserName, [string]$KeyFilePath,
+        [switch]$UseCurrentUser, [switch]$SkipCertCheck, [string]$UserName, [string]$KeyFilePath, [ValidateRange(1, 65535)][int]$Port,
         [string[]]$Modules, [int]$Days = 14, [int]$SampleSeconds = 0, [int]$DownloadsDays = 0,
         [switch]$DefenderScan, [switch]$NoDriverUpdateCheck, [switch]$UseTools, [switch]$Hayabusa, [switch]$Forensic,
         [switch]$VirusTotal, [securestring]$VtKey, [int]$VtMax = 60,
@@ -107,7 +107,7 @@ function Invoke-FerAuditBatch {
     Write-FerLog "LOTE: $($targets.Count) equipos, $ThrottleLimit a la vez. Carpeta: $batchDir"
 
     $p = @{}
-    foreach ($k in 'Credential', 'Transport', 'UseSSL', 'Authentication', 'UseCurrentUser', 'SkipCertCheck', 'UserName', 'KeyFilePath', 'Modules', 'Days',
+    foreach ($k in 'Credential', 'Transport', 'UseSSL', 'Authentication', 'UseCurrentUser', 'SkipCertCheck', 'UserName', 'KeyFilePath', 'Port', 'Modules', 'Days',
         'SampleSeconds', 'DownloadsDays', 'DefenderScan', 'NoDriverUpdateCheck', 'UseTools', 'Hayabusa', 'Forensic', 'ForAI', 'TimeoutSec', 'Client') {
         if ($PSBoundParameters.ContainsKey($k)) {
             $v = $PSBoundParameters[$k]

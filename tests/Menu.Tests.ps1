@@ -136,6 +136,26 @@ Describe 'Menú interactivo en <Exe>' -Tag Menu -ForEach $script:Hosts {
         # Lo que importa: no queda en ningún archivo de Fer Toolkit (configuración, informes, registro).
         @(Get-ChildItem $script:Env -Recurse -File | Where-Object { $_.Name -notlike 'in-*' } | Select-String -Pattern $script:FakeVt -SimpleMatch).Count | Should -Be 0
     }
+    It 'herramientas y ayuda: permite elegir el equipo destino y, sin equipo, la comprobación de puertos lo pide primero' {
+        # 5 > 8: elegir equipo (local).  Luego 5 > 2 ya tiene equipo y comprueba.
+        $r = Invoke-FerMenu $Exe @('5', '8', '1', 'local', '-', '', '2', '', '0', '0')
+        $r.Out | Should -Match 'Elegir / cambiar equipo destino'
+        $r.Out | Should -Match 'Destino: este equipo'
+        $r.Out | Should -Match 'Equipo destino: localhost'
+        $r.Out | Should -Match 'Comprobando localhost'
+        # Sin equipo: 5 > 2 abre la elección de equipo
+        $r = Invoke-FerMenu $Exe @('5', '2', '0', '0', '0')
+        $r.Out | Should -Match 'Elegir equipo\(s\) destino'
+        $r.Err | Should -BeNullOrEmpty
+    }
+    It 'equipo remoto con IP:puerto: resuelve la IP, propone ese puerto y lo muestra en la cabecera' {
+        # 1 > 1 > 127.0.0.2:8585 > cliente '-' > WinRM HTTP > puerto (Enter = 8585) > sesión actual > no comprobar
+        $r = Invoke-FerMenu $Exe @('1', '1', '127.0.0.2:8585', '-', '1', '', '2', 'N', '', '0')
+        $r.Out | Should -Match 'IP 127\.0\.0\.2'
+        $r.Out | Should -Match 'Conexión: WinRM HTTP, puerto 8585 \(personalizado\), sesión actual'
+        $r.Out | Should -Match 'Equipo destino: 127\.0\.0\.2  \(WinRM HTTP, puerto 8585'
+        (Get-Content $env:FER_CONFIG -Raw) | Should -Match '"Puerto":\s*8585'
+    }
     It 'la clave de la variable FER_VT_KEY se usa sin preguntar' {
         $env:FER_VT_KEY = $script:FakeVt
         try { $r = Invoke-FerMenu $Exe @('0') -VtAnswer @() } finally { Remove-Item env:FER_VT_KEY }

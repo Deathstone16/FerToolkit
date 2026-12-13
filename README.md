@@ -94,7 +94,9 @@ fer
 | **2 Auditoría** | Completa, rápida, conectividad en el tiempo, descargas y virus (VirusTotal), drivers, VPN, persistencia y eventos, **salud del hardware**, **configuraciones peligrosas**, **Active Directory**, **reglas Sigma (Hayabusa)**, **recolección forense**, personalizada. Con varios equipos se auditan en paralelo. |
 | **3 Ejecutar** | Tus scripts, script por ruta, instalador `.msi/.exe`, **winget** (buscar / instalar / actualizar todo), **Windows Update** (buscar / instalar / drivers), **paquetes PSADT**, **recetas de reparación**, comando suelto y **Deshacer** (volver a un punto de restauración). |
 | **4 Informes** | Últimos informes, historial del equipo, comparar las dos últimas auditorías o dos a elegir. |
-| **5 Herramientas** | Descargar Autoruns/Hayabusa, comprobar puertos, carpeta de scripts, cambiar la carpeta de informes, cómo preparar WinRM, dónde se guarda cada cosa. |
+| **5 Herramientas** | Descargar Autoruns/Hayabusa, comprobar puertos (si no hay equipo, lo pide), carpeta de scripts, cambiar la carpeta de informes, cómo preparar WinRM, dónde se guarda cada cosa, clave de VirusTotal y **elegir / cambiar equipo destino**. |
+
+**IP y puerto:** al elegir un equipo, Fer Toolkit muestra su IP y pregunta el puerto; con Enter se usa el estándar (5985 WinRM, 5986 HTTPS, 22 SSH). También se puede escribir directamente `192.168.1.10:8585`. La cabecera de cada pantalla muestra siempre a qué IP, por qué tipo de conexión y por qué puerto se conecta. El puerto se recuerda en los equipos recientes. En la línea de comandos: `-Port`, por ejemplo `Invoke-FerAudit 192.168.1.10 -Port 8585` o `Test-FerTarget 192.168.1.10 -Port 8585`.
 
 ### Preparar el equipo del cliente (una vez)
 
@@ -109,6 +111,8 @@ Si el equipo **no** está en un dominio, en **tu** equipo (como administrador):
 ```powershell
 Set-Item WSMan:\localhost\Client\TrustedHosts -Value 'IP_o_nombre' -Concatenate -Force
 ```
+
+Para que WinRM escuche en **otro puerto** en el destino (como administrador): `Set-Item WSMan:\localhost\Listener\<nombre_del_listener>\Port 8585` (lista los listeners con `dir WSMan:\localhost\Listener`) y abre ese puerto en el firewall. Si el puerto se redirige en el router del cliente, basta con indicar el puerto externo en Fer Toolkit.
 
 En un dominio, usa el nombre completo (FQDN) y la opción «Usar mi sesión actual». Para SSH hace falta PowerShell 7 y OpenSSH Server en el destino.
 

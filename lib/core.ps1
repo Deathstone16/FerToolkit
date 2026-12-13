@@ -30,7 +30,7 @@ function New-FerConnection {
     param(
         [string]$ComputerName, [pscredential]$Credential, [string]$Transport = 'WinRM', [switch]$UseSSL,
         [string]$Authentication, [switch]$UseCurrentUser, [switch]$SkipCertCheck,
-        [string]$UserName, [string]$KeyFilePath, [int]$TimeoutSec = 3600
+        [string]$UserName, [string]$KeyFilePath, [int]$Port, [int]$TimeoutSec = 3600
     )
     if (Test-FerIsLocal $ComputerName) { Write-FerLog 'Destino local: se ejecuta sin sesión remota.'; return $null }
     if ($script:TestSessionFactory) { Write-FerLog "PRUEBAS: sesión simulada para $ComputerName"; return (& $script:TestSessionFactory) }
@@ -44,19 +44,22 @@ function New-FerConnection {
         $p = @{ HostName = $ComputerName; ErrorAction = 'Stop' }
         if ($UserName) { $p.UserName = $UserName }
         if ($KeyFilePath) { $p.KeyFilePath = $KeyFilePath }
-        Write-FerLog "Conectando por SSH a $ComputerName ..."
+        if ($Port) { $p.Port = $Port }
+        Write-FerLog "Conectando por SSH a $ComputerName$(if ($Port) { ":$Port" }) ..."
         return New-PSSession @p
     }
 
     $p = @{ ComputerName = $ComputerName; SessionOption = $so; ErrorAction = 'Stop' }
     if ($UseSSL) { $p.UseSSL = $true }
     if ($Authentication) { $p.Authentication = $Authentication }
+    # Puerto WinRM no estándar (por defecto 5985 HTTP / 5986 HTTPS): algunos clientes lo cambian o lo redirigen en el router.
+    if ($Port) { $p.Port = $Port }
     if (-not $UseCurrentUser) {
         if (-not $Credential) { $Credential = Get-Credential -Message "Credenciales para $ComputerName" }
         if (-not $Credential) { throw 'No se proporcionaron credenciales.' }
         $p.Credential = $Credential
     }
-    Write-FerLog "Conectando por WinRM a $ComputerName ..."
+    Write-FerLog "Conectando por WinRM a $ComputerName (puerto $(if ($Port) { $Port } elseif ($UseSSL) { 5986 } else { 5985 })) ..."
     return New-PSSession @p
 }
 
@@ -136,7 +139,7 @@ function Invoke-FerCollector {
 #endregion
 
 #region ---- contexto de trabajo: sesión + identidad + carpeta temporal (se abre y se cierra siempre igual) ----
-$script:ConnectionKeys = 'Credential', 'Transport', 'UseSSL', 'Authentication', 'UseCurrentUser', 'SkipCertCheck', 'UserName', 'KeyFilePath', 'TimeoutSec'
+$script:ConnectionKeys = 'Credential', 'Transport', 'UseSSL', 'Authentication', 'UseCurrentUser', 'SkipCertCheck', 'UserName', 'KeyFilePath', 'Port', 'TimeoutSec'
 
 function Get-FerConnectionArgs {
     # Extrae de los parámetros de un comando público solo los que describen la conexión.

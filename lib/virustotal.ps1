@@ -6,8 +6,52 @@ function Get-FerVtKey {
     # Orden: parámetro -VtKey, variable de entorno FER_VT_KEY (solo de la sesión), o se pide oculta. Nunca se guarda en disco.
     if (-not $VtKey -and $env:FER_VT_KEY) { return $env:FER_VT_KEY }
     $sec = $VtKey
-    if (-not $sec) { $sec = Read-Host -Prompt 'Clave API de VirusTotal' -AsSecureString }
+    if (-not $sec) {
+        if ([Console]::IsInputRedirected) { $sec = Read-Host -Prompt 'Clave API de VirusTotal' -AsSecureString }
+        else { $sec = Read-FerMaskedLine 'Clave API de VirusTotal' }
+    }
     (New-Object System.Management.Automation.PSCredential 'vt', $sec).GetNetworkCredential().Password
+}
+
+function Read-FerMaskedLine {
+    <#
+        Lee un secreto tecla a tecla mostrando asteriscos y devuelve un SecureString.
+        Read-Host -AsSecureString no acepta Ctrl+V en la consola clásica de Windows; aquí Ctrl+V y Shift+Insert
+        leen el portapapeles, y el clic derecho o el pegado de Windows Terminal llegan como teclas normales.
+        Enter termina, Retroceso borra, Esc borra todo. KeySource y ClipboardSource existen para las pruebas.
+    #>
+    param(
+        [string]$Prompt,
+        [scriptblock]$KeySource = { [Console]::ReadKey($true) },
+        [scriptblock]$ClipboardSource = { try { Get-Clipboard -Raw -ErrorAction Stop } catch { '' } }
+    )
+    Write-Host "  ${Prompt}: " -NoNewline
+    $s = New-Object System.Security.SecureString
+    while ($true) {
+        $k = & $KeySource
+        if ($k.Key -eq [ConsoleKey]::Enter) { break }
+        $ctrl = ($k.Modifiers -band [ConsoleModifiers]::Control) -ne 0
+        $shift = ($k.Modifiers -band [ConsoleModifiers]::Shift) -ne 0
+        if (($ctrl -and $k.Key -eq [ConsoleKey]::V) -or [int]$k.KeyChar -eq 22 -or ($shift -and $k.Key -eq [ConsoleKey]::Insert)) {
+            $clip = [string](& $ClipboardSource)
+            foreach ($c in $clip.Trim().ToCharArray()) { if (-not [char]::IsControl($c)) { $s.AppendChar($c); Write-Host '*' -NoNewline } }
+            continue
+        }
+        if ($k.Key -eq [ConsoleKey]::Backspace) {
+            if ($s.Length -gt 0) { $s.RemoveAt($s.Length - 1); Write-Host "`b `b" -NoNewline }
+            continue
+        }
+        if ($k.Key -eq [ConsoleKey]::Escape) {
+            Write-Host ("`b `b" * $s.Length) -NoNewline
+            $s.Clear()
+            continue
+        }
+        # Saltos de línea o espacios del pegado no forman parte de la clave
+        if (-not [char]::IsControl($k.KeyChar) -and -not [char]::IsWhiteSpace($k.KeyChar)) { $s.AppendChar($k.KeyChar); Write-Host '*' -NoNewline }
+    }
+    Write-Host ''
+    $s.MakeReadOnly()
+    $s
 }
 
 function Invoke-FerVtLookup {

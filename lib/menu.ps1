@@ -105,7 +105,7 @@ function Read-FerSecret {
         if (-not $v) { return $null }
         return (ConvertTo-FerSecureString $v.Trim())
     }
-    $s = Read-Host "  $Prompt" -AsSecureString
+    $s = Read-FerMaskedLine $Prompt
     if (-not $s -or $s.Length -eq 0) { return $null }
     $s
 }
@@ -123,6 +123,7 @@ function Request-FerVtKey {
     Write-Host '   Fer Toolkit puede consultar en VirusTotal los HASHES de los ejecutables sospechosos (nunca envía archivos).' -ForegroundColor Gray
     Write-Host '   La clave se guarda solo en memoria mientras el menú esté abierto; no se escribe en disco.' -ForegroundColor Gray
     Write-Host '   Se consigue gratis en virustotal.com -> tu perfil -> API Key.' -ForegroundColor Gray
+    Write-Host '   Para pegarla: Ctrl+V, Shift+Insert o clic derecho. Se verán asteriscos.' -ForegroundColor Gray
     Write-Host ''
     for ($i = 1; $i -le 3; $i++) {
         $sec = Read-FerSecret 'Clave API de VirusTotal (Enter = no usar VirusTotal)'

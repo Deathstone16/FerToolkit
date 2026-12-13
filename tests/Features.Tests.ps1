@@ -355,6 +355,30 @@ Describe 'Clave de VirusTotal del menú' -Tag Unit {
             (New-Object System.Management.Automation.PSCredential 'x', $s).GetNetworkCredential().Password | Should -Be 'secreto'
         }
     }
+    It 'la lectura oculta acepta Ctrl+V, Shift+Insert, teclas sueltas, Retroceso y Esc' {
+        InModuleScope FerToolkit {
+            function New-Key([char]$Ch, [ConsoleKey]$K, [switch]$Shift, [switch]$Ctrl) { New-Object System.ConsoleKeyInfo $Ch, $K, $Shift, $false, $Ctrl }
+            function Get-Plain($s) { (New-Object System.Management.Automation.PSCredential 'x', $s).GetNetworkCredential().Password }
+            $clip = { "  $('a1' * 32)`r`n" }   # el portapapeles suele traer espacios o salto de línea
+            Mock Write-Host { }
+
+            # Ctrl+V en la consola clásica
+            $script:Q = [Collections.Queue]@((New-Key ([char]22) V -Ctrl), (New-Key ([char]13) Enter))
+            Get-Plain (Read-FerMaskedLine 'x' -KeySource { $script:Q.Dequeue() } -ClipboardSource $clip) | Should -Be ('a1' * 32)
+
+            # Shift+Insert
+            $script:Q = [Collections.Queue]@((New-Key ([char]0) Insert -Shift), (New-Key ([char]13) Enter))
+            Get-Plain (Read-FerMaskedLine 'x' -KeySource { $script:Q.Dequeue() } -ClipboardSource $clip) | Should -Be ('a1' * 32)
+
+            # Pegado de Windows Terminal / clic derecho: llegan teclas sueltas. Retroceso borra una; Esc borra todo.
+            $script:Q = [Collections.Queue]@((New-Key 'z' Z), (New-Key ([char]27) Escape), (New-Key 'a' A), (New-Key 'b' B), (New-Key 'c' C),
+                (New-Key ([char]8) Backspace), (New-Key ' ' Spacebar), (New-Key ([char]13) Enter))
+            Get-Plain (Read-FerMaskedLine 'x' -KeySource { $script:Q.Dequeue() } -ClipboardSource { '' }) | Should -Be 'ab'
+
+            # Nunca muestra la clave: solo asteriscos
+            Should -Invoke Write-Host -ParameterFilter { "$Object" -match 'a1a1' } -Times 0
+        }
+    }
     It 'nunca está entre las claves que se guardan en la configuración' {
         InModuleScope FerToolkit { $script:SettingKeys | Should -Not -Contain 'VtKey' }
     }

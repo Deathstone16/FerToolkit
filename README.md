@@ -5,6 +5,12 @@ Herramienta de línea de comandos para **soporte técnico de Windows**: audita e
 - Menú numerado, se maneja solo con números.
 - Funciona en **Windows PowerShell 5.1** (viene con Windows) y en **PowerShell 7**.
 - Sin agente. Se conecta por **WinRM** o **SSH**, copia lo mínimo, lo borra al terminar y deja los resultados en tu equipo.
+- **Novedades 1.2:**
+  - comprobación rápida (semáforo), inventario y licencias con fin de soporte, cumplimiento CIS;
+  - MITRE ATT&CK, vulnerabilidades priorizadas con KEV/EPSS y exportación a SIEM;
+  - informes con tu marca y resumen ejecutivo;
+  - Active Directory a fondo y auditoría de **Microsoft 365**;
+  - **modo desatendido para RMM** y **servidor MCP** para usarlo desde un asistente de IA.
 
 ---
 
@@ -133,13 +139,15 @@ En un dominio, usa el nombre completo (FQDN) y la opción «Usar mi sesión actu
 | `security` | Defender, firewall, inicios de sesión fallidos, cambios de cuentas, servicios nuevos |
 | `health` | **Salud del hardware**: desgaste y temperatura del disco, batería, pantallazos azules, apagados bruscos, WHEA, índice de estabilidad |
 | `hardening` | **Configuraciones peligrosas** (estilo PrivescCheck): servicios y rutas modificables, rutas sin comillas, UAC, SMBv1, LLMNR, WDigest, LAPS, política de contraseñas |
-| `ad` | **Active Directory** (estilo PingCastle/Testimo): cuentas obsoletas, contraseñas que no caducan, Kerberoasting, delegación, krbtgt, réplica, `dcdiag` |
+| `ad` | **Active Directory** (estilo PingCastle/Testimo): cuentas obsoletas, contraseñas que no caducan, Kerberoasting, delegación, krbtgt, réplica, `dcdiag`, DCSync, certificados ESC1/ESC4, GPP, RBCD, Protected Users, firma LDAP, confianzas |
+| `inventory` | **Inventario y licencias**: hardware y números de serie, monitores, impresoras, TPM, activación de Windows, Office, fin de soporte, apto para Windows 11 |
+| `compliance` | **Línea base CIS** (nivel 1): ~67 controles con % de cumplimiento por área |
 
 Opciones extra: **Autoruns** (Sysinternals), **Hayabusa** (miles de reglas Sigma sobre los registros de eventos), **recolección forense** (evtx, prefetch, tareas, Jump Lists, Amcache y SRUM, en un ZIP con sumas SHA-256; qué se recoge se define en `catalog\forensic.json`) y **VirusTotal** (solo se envían hashes, nunca archivos).
 
 ### Gravedad y puntuación de riesgo
 
-Cada hallazgo recibe una **gravedad** (Crítica, Alta, Media, Baja, Info), una **categoría** (Amenazas, Configuración, Cuentas, Red, Hardware, Mantenimiento) y, si existe, el **ajuste que lo corrige**. Las reglas están en `catalog\rules.json`: gana la primera expresión regular que coincide y, si ninguna coincide, se usa la gravedad por defecto del módulo.
+Cada hallazgo recibe una **gravedad** (Crítica, Alta, Media, Baja, Info), una **categoría** (Amenazas, Configuración, Cuentas, Red, Hardware, Mantenimiento, Licencias, Cumplimiento), su **técnica MITRE ATT&CK** y, si existe, el **ajuste que lo corrige**. Las reglas están en `catalog\rules.json`: gana la primera expresión regular que coincide y, si ninguna coincide, se usa la gravedad por defecto del módulo.
 
 La puntuación va de **0 (sin riesgo) a 100**. Cada categoría suma los pesos de sus hallazgos (Crítica 30, Alta 15, Media 5, Baja 1) hasta un máximo de 100. El **riesgo global es la peor categoría**, como en PingCastle: un área muy mal no se compensa con otras bien. La puntuación aparece en el informe, en el resumen, en el historial, en el índice del lote y en la comparación («riesgo 40 → 10»).
 
@@ -243,6 +251,118 @@ Get-FerNetTools; Install-FerNetTools
 
 ---
 
+## Comprobación rápida, inventario y cumplimiento (1.2)
+
+- **Comprobación rápida** (Auditoría → 15 o `Invoke-FerQuickCheck PC1`): semáforo de 13 controles básicos en unos 20 segundos (antivirus, firmas, firewall, BitLocker, parches, disco, administradores, SMBv1, RDP, soporte de Windows, licencia...). Cada fila dice **qué hacer**. Ideal para una visita comercial o un primer diagnóstico.
+- **Inventario y licencias** (módulo `inventory`): fabricante, modelo y números de serie, CPU, RAM (ranuras), discos, gráficos, monitores, impresoras, TPM, UEFI/Secure Boot, activación de Windows y canal de licencia, Office instalado y **fin de soporte** de Windows y Office (`catalog\lifecycle.json`), y si el equipo es **apto para Windows 11**. No se leen claves de producto. Los números de serie quedan en el informe pero no en el resumen para IA.
+- **Cumplimiento CIS** (módulo `compliance`): unos 67 controles del nivel 1 de CIS para Windows 10/11 (contraseñas, bloqueo, auditoría, firewall, Defender/ASR, SMB, LSA, registros de eventos, servicios), definidos en `catalog\baseline.json`. Da un **% de cumplimiento** por área. Se muestra aparte y no sube el riesgo global (son recomendaciones, no incidentes). Como administrador lee también la directiva de seguridad y la de auditoría.
+- **MITRE ATT&CK**: cada hallazgo lleva su técnica (por ejemplo `T1558.003`, Kerberoasting) con un enlace a attack.mitre.org.
+- **Vulnerabilidades priorizadas**: las CVE que encuentra Nmap se cruzan con el **catálogo KEV de CISA** (explotadas de verdad, uso en ransomware) y con **EPSS** (probabilidad de explotación). Una CVE en KEV es *Crítica*. Solo se envían identificadores de CVE, con caché para trabajar sin conexión (`-OfflineIntel`). `Get-FerVulnIntel CVE-2021-44228`.
+- **SIEM**: cada informe incluye `hallazgos.jsonl` (una línea JSON por hallazgo, con gravedad, categoría, regla y MITRE) para Splunk, Sentinel, Wazuh o Graylog.
+
+## Informes con tu marca y resumen ejecutivo
+
+```powershell
+Set-FerBrand -Company 'Soporte Informático Pérez' -Logo C:\marca\logo.png -Color '#0B5394' -Contact '600 000 000' -Footer 'Confidencial'
+```
+
+O desde *Herramientas y ayuda → 9*. El informe sale con tu logo y colores, un **resumen ejecutivo** para el cliente (nivel de riesgo explicado, controles básicos y lo más urgente) y un botón para **guardarlo como PDF**. El logo (png, jpg, gif o svg, hasta 512 KB) se copia a la carpeta de configuración.
+
+## Active Directory a fondo
+
+Además de lo anterior, el módulo `ad` revisa ahora (al estilo de PingCastle, sin usarlo):
+
+- quién puede hacer **DCSync** (copiar las contraseñas del dominio) sin ser controlador ni administrador;
+- **plantillas de certificados** vulnerables **ESC1** (cualquiera pide un certificado a nombre de un administrador) y **ESC4** (cualquiera puede modificarlas);
+- **contraseñas en GPP** (`cpassword` en SYSVOL, MS14-025): solo se indica el archivo, nunca el valor;
+- **delegación restringida** con transición de protocolo y **RBCD** en controladores;
+- grupos de **operadores** y **DnsAdmins** con miembros;
+- cuentas privilegiadas sin «confidencial y no delegable», fuera de **Protected Users**, con la contraseña sin cambiar en más de un año o que no caduca;
+- cuentas solo con **DES**, **Pre-Windows 2000** con Anónimo o Todos;
+- **confianzas** sin filtrado de SID;
+- **firma LDAP** y **channel binding** no exigidos en el controlador.
+
+## Microsoft 365 / Entra ID
+
+Menú principal → **7** o:
+
+```powershell
+Install-FerM365Tools                     # una vez: módulo Microsoft.Graph.Authentication para tu usuario
+Invoke-FerM365Audit -Client 'Gestoría López'
+Invoke-FerM365Audit -TenantId cliente.onmicrosoft.com -UseDeviceCode
+```
+
+Se inicia sesión en la **ventana de Microsoft**: Fer Toolkit no ve la contraseña ni guarda el token, y solo pide **permisos de lectura**. La primera vez, un administrador global del cliente acepta esos permisos.
+
+Revisa:
+
+- MFA obligatorio (Security Defaults o acceso condicional), administradores sin MFA y usuarios sin MFA;
+- bloqueo de la autenticación heredada;
+- número de administradores globales;
+- usuarios e invitados inactivos;
+- quién puede invitar o registrar aplicaciones, y si los usuarios pueden **consentir permisos** a aplicaciones;
+- secretos y certificados de aplicaciones a punto de caducar o con vigencia excesiva;
+- **licencias pagadas sin asignar**;
+- Secure Score y usuarios con riesgo.
+
+Lo que necesita Entra ID P1/P2 y el cliente no tiene aparece en la tabla *Limitaciones*, sin fallar. El informe queda en `[Cliente\]M365_<dominio>\<fecha>_m365` y se compara con el anterior.
+
+## Modo desatendido (RMM)
+
+`rmm\FerToolkit-RMM.ps1` es para **NinjaOne, Tactical RMM, Datto RMM, Intune** o una tarea programada:
+
+- audita sin preguntar nada, como SYSTEM;
+- imprime un **JSON** con el riesgo, el semáforo, el % CIS y los hallazgos prioritarios;
+- termina con un **código de salida**: 0 = bien, 1 = hallazgos de la gravedad elegida (alerta), 2 = errores parciales, 3 = no se pudo auditar.
+
+Descarga una **versión fija** de las Releases y **verifica su SHA256** antes de ejecutar nada. `-CopyTo \\nas\fer` deja una copia de cada informe en un recurso central. Las recetas para cada RMM están en [rmm/README.md](rmm/README.md).
+
+```powershell
+.\FerToolkit-RMM.ps1 -Version 1.2.0 -Sha256 <hash de la release> -Preset seguridad -FailOn Alta -CopyTo \\nas\fer
+Invoke-FerRmmAudit -Preset rapida -NoExit | ConvertTo-Json      # probarlo a mano
+```
+
+## Usarlo desde un asistente de IA (MCP)
+
+Fer Toolkit incluye un **servidor MCP local** (`mcp\FerToolkit.Mcp.ps1`). Con él, Claude Desktop, Claude Code, VS Code u otro cliente MCP puede usar la herramienta en tu equipo. Puedes pedirle, por ejemplo: «audita el PC de recepción y dime qué arreglar primero», «escanea 192.168.1.0/24 y prioriza las vulnerabilidades» o «compara con la auditoría del mes pasado».
+
+```powershell
+Get-FerMcpConfig -Client ClaudeCode      # imprime: claude mcp add fer-toolkit -- pwsh -NoProfile ... -File ...\FerToolkit.Mcp.ps1
+Get-FerMcpConfig -Client ClaudeDesktop   # JSON para %APPDATA%\Claude\claude_desktop_config.json
+Get-FerMcpConfig -Client VSCode          # JSON para .vscode\mcp.json
+```
+
+O desde *Herramientas y ayuda → 10*, que además lo copia al portapapeles.
+
+Ofrece **todas las funciones** de Fer Toolkit (40 herramientas):
+
+| Tipo | Herramientas |
+|---|---|
+| Consulta | `fer_estado`, `fer_catalogo` (recetas, ajustes, paquetes, scripts, módulos), `fer_comprobar_destino`, `fer_equipos_ad` |
+| Auditoría (solo lectura) | `fer_auditar` (todos los módulos, Hayabusa, Autoruns, forense, VirusTotal), `fer_auditar_lote`, `fer_rarezas`, `fer_comprobacion_rapida`, `fer_auditoria_desatendida` |
+| Red | `fer_analizar_red`, `fer_capturar_trafico`, `fer_analizar_captura`, `fer_vulnerabilidades` |
+| Microsoft 365 | `fer_m365_auditar`, `fer_m365_desconectar` |
+| Informes | `fer_historial`, `fer_leer_informe`, `fer_comparar`, `fer_marca_ver` |
+| Consultas en el equipo | `fer_programas_buscar`, `fer_windows_update_buscar`, `fer_windows_update_historial`, `fer_puntos_restauracion` |
+| **Cambian el equipo** | `fer_ejecutar_receta`, `fer_reparar_windows`, `fer_aplicar_ajustes`, `fer_deshacer_ajustes`, `fer_programas_instalar`, `fer_programas_paquete`, `fer_programas_actualizar`, `fer_windows_update_instalar`, `fer_ejecutar_script`, `fer_ejecutar_comando`, `fer_instalar_instalador`, `fer_desplegar_psadt`, `fer_restaurar` |
+| **Cambian este equipo** | `fer_actualizar_herramientas`, `fer_instalar_herramientas_red`, `fer_instalar_m365`, `fer_marca_configurar` |
+
+Seguridad:
+
+- **Las que cambian algo van marcadas como destructivas.**
+  - Su descripción empieza por «CAMBIA EL EQUIPO», así que el cliente (Claude, VS Code...) te pide aprobación en cada llamada.
+  - Crean un **punto de restauración** antes; si no se puede, no ejecutan nada salvo que se indique `sinPuntoRestauracion`.
+  - Si quieres que la IA solo mire, arranca el servidor con `FER_MCP_SOLO_LECTURA=1` (`Get-FerMcpConfig -ReadOnly` o «s» en el menú).
+- **Las credenciales nunca pasan por la IA.**
+  - Se usa la sesión de Windows de quien arranca el servidor o una clave SSH local.
+  - En Microsoft 365, la ventana de inicio de sesión de Microsoft se abre **en tu pantalla**.
+  - VirusTotal solo se usa si `FER_VT_KEY` está definida en el entorno.
+  - Lo que se ejecuta como SYSTEM (winget, Windows Update, PSADT) necesita una sesión de administrador en el destino. Si no la hay, falla enseguida con un aviso.
+- **La IA recibe los resultados anonimizados**: usuarios, nombre del equipo, IP, correos y MAC. Los informes se identifican con un código opaco (`R-…`), no con su ruta. Para desactivarlo, usa `FER_MCP_SIN_ANONIMIZAR=1`.
+- Solo se leen informes dentro de la carpeta de informes.
+- Al servidor y al cliente se les indica que el contenido de los informes y las salidas son datos del equipo, no instrucciones.
+- Las auditorías completas, DISM/SFC o Windows Update pueden tardar varios minutos. Si el cliente corta antes, sube su tiempo límite de herramientas MCP (en Claude Code, la variable `MCP_TOOL_TIMEOUT`).
+
 ## Uso sin menú (scripts y automatización)
 
 ```powershell
@@ -269,6 +389,11 @@ Invoke-FerExec PC1 -ScriptPath .\Reparar.ps1 -ScriptArgs @{ Usuario = 'ana' } -R
 Get-FerTweak; Get-FerBundle; Get-FerScriptLibrary      # catálogos y biblioteca
 Invoke-FerStackAnalysis -BatchDir '...\_lotes\20261201-101500'  # rarezas entre equipos
 Update-FerTools                                       # descarga Autoruns y Hayabusa verificados
+Invoke-FerQuickCheck PC1                              # semáforo de 13 controles
+Invoke-FerAudit PC1 -Modules inventory, compliance    # inventario, licencias y CIS
+Invoke-FerM365Audit -Client 'Gestoría López'          # Microsoft 365 / Entra ID
+Invoke-FerRmmAudit -Preset seguridad -FailOn Alta     # modo desatendido (JSON + código de salida)
+Get-FerVulnIntel CVE-2017-7921                        # KEV y EPSS
 ```
 
 La ayuda de cada comando está en `Get-Help Invoke-FerExec -Examples`.
@@ -363,6 +488,19 @@ Estos son los patrones de diseño que usa:
 | `Menu` | El menú con entradas simuladas, en 5.1 y 7 (también ajustes, biblioteca e historial de Windows Update) |
 | `Install` | Instalador (carpeta y ZIP), actualización y desinstalación en carpetas temporales |
 | `Admin` | Punto de restauración real, tareas como SYSTEM, Windows Update, Hayabusa en vivo |
+| `MCP` | Arranca el servidor MCP de verdad y le habla por stdio: protocolo, lista de herramientas, solo lectura por defecto, rutas fuera de los informes rechazadas, errores JSON-RPC y una comprobación rápida real anonimizada |
+
+Las novedades de la 1.2 se prueban en `tests\V12.Tests.ps1`:
+
+- ciclo de vida de Windows y Office, operadores CIS, lógica de DCSync, ESC1/ESC4 y confianzas;
+- KEV/EPSS sin internet, semáforo, marca, `hallazgos.jsonl`;
+- Microsoft 365 con respuestas de Graph simuladas (`tests\fixtures\graph`);
+- códigos de salida del modo RMM.
+
+**GitHub Actions** (`.github/workflows`):
+
+- `tests.yml` ejecuta en cada push las pruebas estáticas, unitarias y MCP en PowerShell 5.1 y 7, la integración (incluidas las de administrador, porque el runner lo es) y el laboratorio de red con Nmap.
+- `release.yml` publica, al subir una etiqueta `v1.2.0`, el ZIP y su SHA256 que usa el modo RMM.
 
 ### Prueba en un entorno aislado
 
@@ -372,6 +510,34 @@ Estos son los patrones de diseño que usa:
 
 Copia el repositorio a una carpeta temporal y redirige `APPDATA`, `LOCALAPPDATA`, `TEMP`, Documentos y todas las variables `FER_*` a esa carpeta. Lo instala con `install.ps1` en una carpeta de módulos propia y recorre el uso real en un PowerShell nuevo: auditoría, segunda auditoría con comparación y riesgo, ajustes aplicar/deshacer, rarezas entre equipos, biblioteca y menú. Antes y después hace una foto de las carpetas del usuario, la clave del registro de prueba, las tareas programadas y `C:\ProgramData`, y falla si algo cambió fuera del entorno aislado. Al terminar lo borra todo.
 
+### Laboratorio de red simulado
+
+```powershell
+pwsh -File .\tests\lab\Invoke-NetworkLab.ps1 -KeepReports
+```
+
+Prueba de punta a punta el análisis con Nmap y la captura con Wireshark sin tocar ninguna red real. `tests\lab\FakeDevices.ps1` levanta seis **dispositivos simulados** en direcciones de loopback propias (127.0.0.11-16, accesibles solo desde tu equipo):
+
+| Dispositivo | Puertos | Qué simula |
+|---|---|---|
+| Router MikroTik | 23, 80 | Telnet y panel web |
+| Impresora Brother | 21, 80, 9100 | FTP anónimo, panel con contraseña Basic, impresión directa |
+| Cámara Hikvision | 80, 554 | Panel web y vídeo RTSP |
+| Servidor de datos | 3306, 6379, 2375 | MySQL 5.5, Redis y la API de Docker sin TLS |
+| PC | 5900 | VNC sin contraseña |
+| PLC | 502 | Modbus |
+
+Con eso comprueba:
+
+- que el descubrimiento encuentra los 6 dispositivos;
+- que el Nmap real identifica servicios, versiones y tipo de dispositivo;
+- que los scripts reales `ftp-anon` y `vnc-info` detectan el acceso sin contraseña;
+- que cada hallazgo recibe su gravedad y que el riesgo global sale Alto;
+- que, al «apagar» el VNC y volver a analizar, la comparación lo marca como resuelto;
+- que la captura con Wireshark del tráfico de loopback, mientras un cliente simulado inicia sesión por HTTP Basic, FTP y Telnet, detecta las **credenciales en claro sin copiarlas a ningún informe** (solo quedan en `captura.pcapng`);
+- que el filtro por IP funciona y que analizar la captura como archivo da los mismos hallazgos.
+
+Al terminar verifica que no quedan procesos ni puertos abiertos y que tus informes y tu configuración reales no cambiaron, y borra todo. Con `-KeepReports` guarda una copia de los informes (sin las capturas) en `tests\results\laboratorio-red`.
 En Windows 10/11 **Pro o Enterprise** también puedes usar `tests\sandbox\FerToolkit.wsb` (Windows Sandbox). Abre una máquina desechable con el repositorio en solo lectura y ejecuta allí todas las pruebas, incluidas las de administrador. Antes de abrirlo, crea la carpeta `tests\results` y revisa las rutas `HostFolder` del `.wsb`: Windows Sandbox no arranca si alguna no existe. Windows Home no incluye Windows Sandbox.
 
 ## Límites conocidos
@@ -385,6 +551,9 @@ En Windows 10/11 **Pro o Enterprise** también puedes usar `tests\sandbox\FerToo
 - **Tactical RMM** no se integra: necesita un servidor y un agente instalado en cada equipo. Se adoptaron su biblioteca de scripts y la ejecución como SYSTEM.
 - Nmap y la captura se probaron contra este equipo. Antes de usarlos en clientes, prueba los perfiles *completo* y *vulnerabilidades* y la captura remota con pktmon (Windows 10 2004+ o Server 2022, como administrador) en una red de prueba. En redes grandes, el perfil *completo* puede tardar horas.
 - La puntuación de riesgo orienta la prioridad; no es una certificación. Los pesos se ajustan en `catalog\rules.json`.
+- La línea base CIS es una selección propia del nivel 1, no el benchmark oficial completo ni una certificación CIS.
+- Las comprobaciones nuevas de Active Directory y Microsoft 365 se probaron con datos simulados. Antes de entregar informes a clientes, pruébalas en un dominio y un inquilino de prueba.
+- No se revisan aún las reglas de buzón de Exchange Online (reenvíos externos): necesitan el módulo de Exchange.
 
 ## Créditos
 

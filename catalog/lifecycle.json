@@ -1,0 +1,44 @@
+{
+  "_info": "Fin de soporte de Windows, Windows Server y Office (fuente: Microsoft Lifecycle). HomePro = Home/Pro; Enterprise = Enterprise/Education. Actualízalo cuando Microsoft publique versiones nuevas.",
+  "windows": [
+    { "Build": 10240, "Name": "Windows 10 1507", "HomePro": "2017-05-09", "Enterprise": "2017-05-09" },
+    { "Build": 14393, "Name": "Windows 10 1607", "HomePro": "2018-04-10", "Enterprise": "2019-04-09" },
+    { "Build": 17763, "Name": "Windows 10 1809", "HomePro": "2020-11-10", "Enterprise": "2021-05-11" },
+    { "Build": 18363, "Name": "Windows 10 1909", "HomePro": "2021-05-11", "Enterprise": "2022-05-10" },
+    { "Build": 19041, "Name": "Windows 10 2004", "HomePro": "2021-12-14", "Enterprise": "2021-12-14" },
+    { "Build": 19042, "Name": "Windows 10 20H2", "HomePro": "2022-05-10", "Enterprise": "2023-05-09" },
+    { "Build": 19043, "Name": "Windows 10 21H1", "HomePro": "2022-12-13", "Enterprise": "2022-12-13" },
+    { "Build": 19044, "Name": "Windows 10 21H2", "HomePro": "2023-06-13", "Enterprise": "2024-06-11" },
+    { "Build": 19045, "Name": "Windows 10 22H2", "HomePro": "2025-10-14", "Enterprise": "2025-10-14", "Note": "Solo con ESU de pago sigue recibiendo parches." },
+    { "Build": 22000, "Name": "Windows 11 21H2", "HomePro": "2023-10-10", "Enterprise": "2024-10-08" },
+    { "Build": 22621, "Name": "Windows 11 22H2", "HomePro": "2024-10-08", "Enterprise": "2025-10-14" },
+    { "Build": 22631, "Name": "Windows 11 23H2", "HomePro": "2025-11-11", "Enterprise": "2026-11-10" },
+    { "Build": 26100, "Name": "Windows 11 24H2", "HomePro": "2026-10-13", "Enterprise": "2027-10-12" },
+    { "Build": 26200, "Name": "Windows 11 25H2", "HomePro": "2027-10-12", "Enterprise": "2028-10-10" }
+  ],
+  "ltsc": [
+    { "Build": 14393, "Name": "Windows 10 LTSB 2016", "End": "2026-10-13" },
+    { "Build": 17763, "Name": "Windows 10 LTSC 2019", "End": "2029-01-09" },
+    { "Build": 19044, "Name": "Windows 10 LTSC 2021", "End": "2027-01-12" },
+    { "Build": 26100, "Name": "Windows 11 LTSC 2024", "End": "2034-10-10" }
+  ],
+  "server": [
+    { "Build": 7601, "Name": "Windows Server 2008 R2", "End": "2020-01-14" },
+    { "Build": 9200, "Name": "Windows Server 2012", "End": "2023-10-10" },
+    { "Build": 9600, "Name": "Windows Server 2012 R2", "End": "2023-10-10" },
+    { "Build": 14393, "Name": "Windows Server 2016", "End": "2027-01-12" },
+    { "Build": 17763, "Name": "Windows Server 2019", "End": "2029-01-09" },
+    { "Build": 20348, "Name": "Windows Server 2022", "End": "2031-10-14" },
+    { "Build": 26100, "Name": "Windows Server 2025", "End": "2034-10-10" }
+  ],
+  "office": [
+    { "Match": "O365|M365|Microsoft365", "Name": "Microsoft 365 Apps", "End": "" },
+    { "Match": "2024", "Name": "Office 2024", "End": "2029-10-09" },
+    { "Match": "2021", "Name": "Office 2021", "End": "2026-10-13" },
+    { "Match": "2019", "Name": "Office 2019", "End": "2025-10-14" },
+    { "Match": "2016", "Name": "Office 2016", "End": "2025-10-14" },
+    { "Match": "2013", "Name": "Office 2013", "End": "2023-04-11" },
+    { "Match": "2010", "Name": "Office 2010", "End": "2020-10-13" },
+    { "Match": "2007", "Name": "Office 2007", "End": "2017-10-10" }
+  ]
+}

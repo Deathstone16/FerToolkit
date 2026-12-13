@@ -278,13 +278,16 @@ function Invoke-FerNetScan {
         Invoke-FerNetScan 192.168.1.50 -ScanProfile completo
     .EXAMPLE
         Invoke-FerNetScan 192.168.1.1, 192.168.1.20-30 -ScanProfile vulnerabilidades -Ports 80,443,8080
+    .EXAMPLE
+        Invoke-FerNetScan 10.0.0.0/24 -ScanProfile vulnerabilidades -OfflineIntel   # KEV/EPSS solo desde la copia guardada
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, Position = 0)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9\.\-:/_]*$')][string[]]$Target,
         [ValidateSet('descubrir', 'rapido', 'completo', 'vulnerabilidades')][string]$ScanProfile = 'rapido',
         [ValidatePattern('^[TUtu0-9:,\-]+$')][string[]]$Ports,
-        [string]$Client, [string]$ReportsRoot, [switch]$ForAI, [switch]$NoCompare
+        [string]$Client, [string]$ReportsRoot, [switch]$ForAI, [switch]$NoCompare,
+        [switch]$NoVulnIntel, [switch]$OfflineIntel
     )
     $started = Get-Date
     $portSpec = (@($Ports) | Where-Object { $_ }) -join ','   # -Ports 80,443 llega como lista
@@ -322,7 +325,10 @@ function Invoke-FerNetScan {
     }
     catch { $col.Error = $_.Exception.Message; Write-FerLog "Nmap: ERROR $($_.Exception.Message)" 'ERROR' }
     $col.Seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1)
-    $sum = Write-FerNetReport -Kind red -HostDir $hostDir -OutDir $outDir -Label ($Target -join ', ') -Title 'Informe de análisis de red (Nmap)' -Collectors @($col) `
+    $cols = @($col)
+    # Las CVE que encuentre Nmap se priorizan con KEV de CISA y EPSS (solo se envían los identificadores de CVE).
+    if ($col.Ok -and -not $NoVulnIntel) { $vi = New-FerVulnIntelCollector -Collectors $cols -Offline:$OfflineIntel; if ($vi) { $cols += $vi } }
+    $sum = Write-FerNetReport -Kind red -HostDir $hostDir -OutDir $outDir -Label ($Target -join ', ') -Title 'Informe de análisis de red (Nmap)' -Collectors $cols `
         -Client $Client -Detail "perfil $ScanProfile" -Started $started -ForAI:$ForAI -NoCompare:$NoCompare
     $sum | Add-Member -NotePropertyName Dispositivos -NotePropertyValue $(if ($col.Ok) { $col.Data.Resumen.Dispositivos } else { 0 })
     $sum | Add-Member -NotePropertyName PuertosAbiertos -NotePropertyValue $(if ($col.Ok) { $col.Data.Resumen.PuertosAbiertos } else { 0 })
@@ -589,7 +595,7 @@ function Write-FerNetReport {
     }
     $status = if (@($Collectors | Where-Object { -not $_.Ok }).Count) { 'Con errores' } else { 'OK' }
     Add-FerHistory -HostDir $HostDir -Kind $Kind -Status $status -Findings $total -Detail $Detail -RunDir $OutDir -Risk $risk.Global
-    Write-FerLog "FIN $($Title.ToLower()) de $Label`: $total hallazgos. Riesgo $($risk.Global)/100 ($($risk.Nivel)). Informe: $OutDir\informe.html" 'OK'
+    Write-FerLog "FIN $($Title.Substring(0, 1).ToLower() + $Title.Substring(1)) de $Label`: $total hallazgos. Riesgo $($risk.Global)/100 ($($risk.Nivel)). Informe: $OutDir\informe.html" 'OK'
     [pscustomobject]@{
         Destino = $Label; Estado = $status; Hallazgos = $total; Riesgo = $risk.Global; NivelRiesgo = $risk.Nivel
         Nuevos = $(if ($cmp) { $cmp.NuevosHallazgos } else { $null }); Resueltos = $(if ($cmp) { $cmp.HallazgosResueltos } else { $null })

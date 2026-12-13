@@ -1,0 +1,48 @@
+name: Publicar versión
+
+# Al subir una etiqueta v1.2.0 se prueba, se empaqueta FerToolkit-1.2.0.zip y se publica con su SHA256
+# (el script de RMM descarga ese zip y verifica el hash antes de ejecutar nada).
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas rápidas
+        shell: pwsh
+        run: ./tests/Run-Tests.ps1 -InstallDeps -Tag Static, Unit -Output Normal
+      - name: Empaquetar
+        id: pack
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          $manifest = Import-PowerShellDataFile ./FerToolkit.psd1
+          if ($manifest.ModuleVersion -ne $v) { throw "La etiqueta ($v) no coincide con ModuleVersion ($($manifest.ModuleVersion))." }
+          $stage = Join-Path $env:RUNNER_TEMP "FerToolkit"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          foreach ($i in 'FerToolkit.psd1', 'FerToolkit.psm1', 'FerToolkit.cmd', 'README.md', 'install.ps1', 'uninstall.ps1', 'lib', 'collectors', 'catalog', 'mcp', 'rmm', 'docs', 'tools\manifest.json') {
+            $to = Join-Path $stage $i
+            New-Item -ItemType Directory -Path (Split-Path $to -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $i -Destination $to -Recurse -Force
+          }
+          $zip = "FerToolkit-$v.zip"
+          Compress-Archive -Path $stage -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          "$hash  $zip" | Set-Content "$zip.sha256" -Encoding ascii
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          $hash = '${{ steps.pack.outputs.hash }}'
+          $notes = "SHA256 de FerToolkit-$v.zip: $hash`n`nModo RMM: FerToolkit-RMM.ps1 -Version $v -Sha256 $hash"
+          gh release create '${{ github.ref_name }}' '${{ steps.pack.outputs.zip }}' '${{ steps.pack.outputs.zip }}.sha256' --title 'Fer Toolkit ${{ github.ref_name }}' --notes $notes

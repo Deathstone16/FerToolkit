@@ -63,11 +63,36 @@ $script:CatalogValidators = @{
         foreach ($k in @($c.ports)) { if ([int]$k.Port -lt 1 -or [int]$k.Port -gt 65535 -or $k.Proto -notin 'tcp', 'udp' -or -not $k.Text) { throw "Puerto mal definido: $($k.Port)/$($k.Proto)." } }
         foreach ($t in @($c.traffic)) { if ($t.Protocol -notmatch '^[a-z0-9\-]+$' -or -not $t.Title) { throw "Protocolo de tráfico mal definido: $($t.Protocol)." } }
     }
+    lifecycle = {
+        param($c)
+        foreach ($k in 'windows', 'ltsc', 'server') {
+            foreach ($w in @($c.$k)) {
+                if ([int]$w.Build -le 0 -or -not $w.Name) { throw "Ciclo de vida: entrada incompleta en $k ($($w.Name))." }
+                foreach ($d in @($w.HomePro, $w.Enterprise, $w.End) | Where-Object { $_ }) { if ($d -notmatch '^\d{4}-\d{2}-\d{2}$') { throw "Ciclo de vida: fecha no válida '$d' en $($w.Name)." } }
+            }
+        }
+        foreach ($o in @($c.office)) { try { [void][regex]::new([string]$o.Match) } catch { throw "Ciclo de vida: patrón no válido en $($o.Name)." } }
+    }
+    baseline  = {
+        param($c)
+        $ids = @{}
+        foreach ($x in @($c.controls)) {
+            if ($x.Id -notmatch '^CIS-[\w\.]+$') { throw "Control con Id no válido: '$($x.Id)'." }
+            if ($ids.ContainsKey($x.Id)) { throw "Control repetido: $($x.Id)." }; $ids[$x.Id] = $true
+            if ($x.Kind -notin 'Registry', 'SecPol', 'AuditPol', 'Firewall', 'MpPreference', 'EventLog', 'Service') { throw "Control $($x.Id): tipo '$($x.Kind)' no admitido." }
+            if ($x.Op -notin 'eq', 'ne', 'ge', 'le', 'range', 'bits', 'countge') { throw "Control $($x.Id): operación '$($x.Op)' no admitida." }
+            if ($x.Op -eq 'range' -and @($x.Value).Count -ne 2) { throw "Control $($x.Id): 'range' necesita [mínimo, máximo]." }
+            if ($x.Priority -notin 'alta', 'media', 'baja') { throw "Control $($x.Id): prioridad '$($x.Priority)' no válida." }
+            if ($x.Kind -eq 'Registry' -and $x.Path -notmatch '^HKLM:\\') { throw "Control $($x.Id): solo se leen claves de HKLM." }
+            if (-not $x.Title -or -not $x.Area -or (-not $x.Name -and $x.Kind -ne 'AuditPol')) { throw "Control $($x.Id) incompleto." }
+            if ($x.Kind -eq 'AuditPol' -and $x.Guid -notmatch '^\{[0-9A-Fa-f\-]{36}\}$') { throw "Control $($x.Id): GUID de auditoría no válido." }
+        }
+    }
 }
 
 function Get-FerCatalog {
     # Lee y valida un catálogo (con caché: se lee una vez por sesión).
-    param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking', 'netscan')][string]$Name, [switch]$NoCache)
+    param([Parameter(Mandatory)][ValidateSet('tweaks', 'bundles', 'rules', 'forensic', 'stacking', 'netscan', 'lifecycle', 'baseline')][string]$Name, [switch]$NoCache)
     if (-not $NoCache -and $script:CatalogCache.ContainsKey($Name)) { return $script:CatalogCache[$Name] }
     $f = Join-Path $script:Root "catalog\$Name.json"
     if (-not (Test-Path -LiteralPath $f)) { throw "Falta el catálogo $f." }

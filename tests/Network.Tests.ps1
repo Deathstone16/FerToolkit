@@ -12,6 +12,13 @@ BeforeAll {
     $script:Env = New-FerTestEnv 'fer-red'
     $script:Root = $env:FER_REPORTS
     $script:Fixture = Join-Path $PSScriptRoot 'fixtures\nmap-red.xml'
+    # KEV y EPSS simulados: las pruebas no salen a internet (la CVE de la cámara de ejemplo está en KEV).
+    & (Get-Module FerToolkit) {
+        $script:VulnIntelFetcher = { param($Url)
+            if ($Url -match 'cisa') { [pscustomobject]@{ vulnerabilities = @([pscustomobject]@{ cveID = 'CVE-2017-7921'; vendorProject = 'Hikvision'; product = 'Cámaras'; dateAdded = '2021-11-03'; knownRansomwareCampaignUse = 'Unknown'; requiredAction = 'Actualizar' }) } }
+            else { [pscustomobject]@{ data = @([pscustomobject]@{ cve = 'CVE-2017-7921'; epss = '0.94'; percentile = '0.99' }) } }
+        }
+    }
     # Línea de tshark con los 17 campos que pide Fer Toolkit (ver Get-FerTrafficCollector). Se define dentro del
     # módulo para poder usarla en InModuleScope.
     & (Get-Module FerToolkit) { function script:New-TsLine {

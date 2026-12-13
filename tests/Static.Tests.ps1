@@ -18,7 +18,7 @@ Describe 'Archivos fuente' -Tag Static {
         [void][System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$err)
         @($err | ForEach-Object { "línea $($_.Extent.StartLineNumber): $($_.Message)" }) | Should -BeNullOrEmpty
     }
-    It '<Name> está en UTF-8 con BOM (Windows PowerShell 5.1 leería mal los acentos)' -ForEach ($script:SourceFiles | Where-Object Name -ne 'install.ps1') {
+    It '<Name> está en UTF-8 con BOM (Windows PowerShell 5.1 leería mal los acentos)' -ForEach ($script:SourceFiles | Where-Object Name -notin 'install.ps1', 'rmm\FerToolkit-RMM.ps1') {
         $b = [IO.File]::ReadAllBytes($Path)
         ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) | Should -BeTrue
     }
@@ -118,7 +118,7 @@ Describe 'Coherencia interna (registros)' -Tag Static {
 
 Describe 'Catálogos de datos (catalog\*.json)' -Tag Static {
     BeforeAll { $script:CatDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'catalog' }
-    It 'catalog\<_>.json es JSON válido y pasa su validación' -ForEach 'tweaks', 'bundles', 'rules', 'forensic', 'stacking' {
+    It 'catalog\<_>.json es JSON válido y pasa su validación' -ForEach 'tweaks', 'bundles', 'rules', 'forensic', 'stacking', 'netscan', 'lifecycle', 'baseline' {
         $n = $_
         { & (Get-Module FerToolkit) { param($x) Get-FerCatalog $x -NoCache } $n } | Should -Not -Throw
     }

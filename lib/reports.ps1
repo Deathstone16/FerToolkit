@@ -46,15 +46,23 @@ function ConvertTo-FerHtml {
     # Análisis de red y de tráfico usan el mismo informe con otro título (y sin equipo remoto que limpiar).
     $title = if ($R.PSObject.Properties['ReportTitle'] -and $R.ReportTitle) { [string]$R.ReportTitle } else { 'Informe de auditoría (solo lectura)' }
     $whoLabel = if ($R.PSObject.Properties['ReportTitle'] -and $R.ReportTitle) { 'Destino' } else { 'Equipo' }
+    $brand = Get-FerBrand
+    $head = if ($brand -and $brand.Color) { $brand.Color } else { '#0e1116' }
     $cleanTxt = if ($R.Cleanup) { " Limpieza del equipo remoto: <b>$(Get-FerEnc $R.Cleanup)</b>." } else { '' }
     [void]$sb.AppendLine('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Fer Toolkit - ' + (Get-FerEnc $title) + '</title><style>')
-    [void]$sb.AppendLine('body{font:14px/1.5 Segoe UI,system-ui,sans-serif;margin:0;background:#f4f6f8;color:#1b2430}header{background:#0e1116;color:#e6edf3;padding:20px 28px}h1{margin:0;font-size:20px}main{max-width:1200px;margin:0 auto;padding:20px}')
+    [void]$sb.AppendLine('body{font:14px/1.5 Segoe UI,system-ui,sans-serif;margin:0;background:#f4f6f8;color:#1b2430}header{background:' + $head + ';color:#fff;padding:20px 28px;display:flex;gap:18px;align-items:center}header img{max-height:56px;max-width:200px;background:#fff;border-radius:6px;padding:4px}h1{margin:0;font-size:20px}main{max-width:1200px;margin:0 auto;padding:20px}footer{max-width:1200px;margin:0 auto 30px;padding:0 20px;color:#667085;font-size:12px}')
+    [void]$sb.AppendLine('.exec{border-left:5px solid ' + $head + '}.noprint{float:right}@media print{body{background:#fff}.noprint,#q,.search{display:none}details{display:block}details>summary{list-style:none}.card{break-inside:avoid;border:0}header{-webkit-print-color-adjust:exact;print-color-adjust:exact}}')
     [void]$sb.AppendLine('.card{background:#fff;border:1px solid #d7dde4;border-radius:10px;padding:14px 18px;margin:14px 0}h2{font-size:16px;margin:0 0 8px}summary{cursor:pointer;font-weight:600}table{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0}')
     [void]$sb.AppendLine('th,td{border:1px solid #e1e6ec;padding:4px 8px;text-align:left;vertical-align:top;word-break:break-word}th{background:#eef2f6}.flag{color:#8a4b00}.bad{color:#b42318;font-weight:600}.ok{color:#067647}.muted{color:#667085}</style></head><body>')
     $who = if ($R.HostName -and $R.HostName -ne $R.Target) { "$($R.HostName) ($($R.Target))" } else { [string]$R.Target }
     if ($R.Client) { $who = "$who · cliente: $($R.Client)" }
-    [void]$sb.AppendLine("<header><h1>$(Get-FerEnc $title)</h1><div>${whoLabel}: <b>$(Get-FerEnc $who)</b> ·$(Get-FerEnc $R.Started) → $(Get-FerEnc $R.Finished) · Operador: $(Get-FerEnc $R.Operator)</div></header><main>")
-    [void]$sb.AppendLine("<div class='card'><input id='q' type='search' placeholder='Filtrar todas las tablas (escribe un nombre, ruta, IP...)' style='width:100%;padding:8px;font-size:14px;box-sizing:border-box'><p class='muted'>Haz clic en el encabezado de una columna para ordenarla.</p></div>")
+    $logo = Get-FerBrandLogoUri $brand
+    $logoHtml = if ($logo) { "<img src='$logo' alt='logo'>" } else { '' }
+    $company = if ($brand -and $brand.Empresa) { "<div style='font-size:13px;opacity:.9'>$(Get-FerEnc $brand.Empresa)</div>" } else { '' }
+    [void]$sb.AppendLine("<header>$logoHtml<div>$company<h1>$(Get-FerEnc $title)</h1><div>${whoLabel}: <b>$(Get-FerEnc $who)</b> ·$(Get-FerEnc $R.Started) → $(Get-FerEnc $R.Finished) · Operador: $(Get-FerEnc $R.Operator)</div></div></header><main>")
+    [void]$sb.AppendLine((ConvertTo-FerExecutiveHtml $R))
+    if ($R.PSObject.Properties['QuickCheck'] -and @($R.QuickCheck).Count) { [void]$sb.AppendLine((ConvertTo-FerQuickCheckHtml @($R.QuickCheck))) }
+    [void]$sb.AppendLine("<div class='card search'><button class='noprint' onclick='window.print()'>Imprimir / guardar PDF</button><input id='q' type='search' placeholder='Filtrar todas las tablas (escribe un nombre, ruta, IP...)' style='width:100%;padding:8px;font-size:14px;box-sizing:border-box'><p class='muted'>Haz clic en el encabezado de una columna para ordenarla.</p></div>")
     [void]$sb.AppendLine("<div class='card'><h2>Resumen</h2><p>Hallazgos a revisar: <b>$totalFlags</b>. Una marca significa <i>a revisar</i>, no es un veredicto de malware.$cleanTxt</p><table><tr><th>Módulo</th><th>Estado</th><th>Segundos</th><th>Hallazgos</th></tr>")
     foreach ($c in $R.Collectors) {
         $st = if ($c.Ok) { "<span class='ok'>OK</span>" } else { "<span class='bad'>Error: $(Get-FerEnc $c.Error)</span>" }
@@ -102,6 +110,12 @@ function ConvertTo-FerHtml {
         [void]$sb.AppendLine('</div>')
     }
     [void]$sb.AppendLine('</main>')
+    $foot = @()
+    if ($brand -and $brand.Empresa) { $foot += "Preparado por $($brand.Empresa)" }
+    if ($brand -and $brand.Contacto) { $foot += $brand.Contacto }
+    if ($brand -and $brand.Pie) { $foot += $brand.Pie }
+    $foot += 'Generado con Fer Toolkit (solo lectura)'
+    [void]$sb.AppendLine("<footer>$(Get-FerEnc ($foot -join ' · '))</footer>")
     [void]$sb.AppendLine($script:ReportScript)
     [void]$sb.AppendLine('</body></html>')
     $sb.ToString()
@@ -162,6 +176,10 @@ function Get-FerSummaryText {
     $sys = $R.Collectors | Where-Object { $_.Id -eq 'system' -and $_.Ok }
     if ($sys) { $i = $sys.Data.Info; [void]$L.Add("SO: $($i.SO) ($($i.Version)) | Dominio: $($i.Dominio) | Encendido: $($i.DiasEncendido) días | RAM: $($i.RAM_GB) GB") }
     [void]$L.Add('Nota: cada hallazgo es "a revisar", no un veredicto de malware.')
+    if ($R.PSObject.Properties['QuickCheck'] -and @($R.QuickCheck).Count) {
+        [void]$L.Add("COMPROBACIÓN RÁPIDA: $(@($R.QuickCheck | Where-Object Estado -eq 'PASA').Count) de $(@($R.QuickCheck).Count) correctos")
+        foreach ($q in @($R.QuickCheck | Where-Object Estado -ne 'PASA')) { [void]$L.Add("  [$($q.Estado)] $($q.Control): $($q.Detalle)") }
+    }
     if ($R.PSObject.Properties['Riesgo'] -and $R.Riesgo) {
         [void]$L.Add("RIESGO GLOBAL: $($R.Riesgo.Global)/100 ($($R.Riesgo.Nivel)) - $($R.Riesgo.Criticos) críticos, $($R.Riesgo.Altos) altos")
         foreach ($c in @($R.Riesgo.Categorias)) { [void]$L.Add("  $($c.Categoria): $($c.Riesgo)/100 ($($c.Nivel))") }
@@ -218,6 +236,7 @@ function Write-FerReports {
     }
     if (@($R.Vt).Count) { $R.Vt | Export-Csv -LiteralPath (Join-Path $csvDir 'virustotal.csv') -NoTypeInformation -Encoding UTF8 }
     $R | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $OutDir 'audit.json') -Encoding UTF8
+    Write-FerFindingsJsonl -R $R -OutDir $OutDir
     ConvertTo-FerHtml $R | Set-Content -LiteralPath (Join-Path $OutDir 'informe.html') -Encoding UTF8
     $summary = Get-FerSummaryText $R
     $summary | Set-Content -LiteralPath (Join-Path $OutDir 'resumen.txt') -Encoding UTF8
@@ -227,9 +246,23 @@ function Write-FerReports {
         $short = ($R.Target -split '\.')[0]
         $anon = Protect-FerText -Text $summary -Target $R.Target -Users $users
         if ($short -and $short -ne $R.Target) { $anon = Protect-FerText -Text $anon -Target $short -Users @() }
+        # Con 'localhost' o una IP, el nombre real del equipo también sale en el texto (inventario, sistema).
+        foreach ($n in @($R.HostName, ($R.HostName -split '\.')[0]) | Where-Object { $_ -and $_.Length -ge 3 -and $_ -ne $R.Target } | Select-Object -Unique) { $anon = Protect-FerText -Text $anon -Target $n -Users @() }
         $anon | Set-Content -LiteralPath (Join-Path $OutDir 'resumen-ia.txt') -Encoding UTF8
     }
     Write-FerChecksums -OutDir $OutDir
+}
+
+function Write-FerFindingsJsonl {
+    # hallazgos.jsonl: una línea JSON por hallazgo, para importar en un SIEM (Splunk, Sentinel, Wazuh, Graylog...).
+    param($R, [string]$OutDir)
+    if (-not $R.PSObject.Properties['Hallazgos']) { return }
+    $when = if ($R.Finished) { [string]$R.Finished } else { (Get-Date).ToString('s') }
+    $lines = foreach ($f in @($R.Hallazgos)) {
+        [ordered]@{ fecha = $when; herramienta = 'FerToolkit'; destino = [string]$R.Target; equipo = [string]$R.HostName; cliente = [string]$R.Client
+            gravedad = [string]$f.Gravedad; categoria = [string]$f.Categoria; modulo = [string]$f.Modulo; regla = [string]$f.Regla; mitre = [string]$f.Mitre; hallazgo = [string]$f.Hallazgo } | ConvertTo-Json -Compress
+    }
+    [IO.File]::WriteAllLines((Join-Path $OutDir 'hallazgos.jsonl'), [string[]]@($lines), (New-Object System.Text.UTF8Encoding $false))
 }
 
 function Write-FerChecksums {

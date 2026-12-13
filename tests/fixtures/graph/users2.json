@@ -1,0 +1,14 @@
+{
+  "value": [
+    {
+      "userPrincipalName": "luis@ejemplo.com",
+      "accountEnabled": true,
+      "userType": "Member",
+      "createdDateTime": "2020-01-01T00:00:00Z",
+      "signInActivity": {
+        "lastSignInDateTime": "2099-01-01T00:00:00Z"
+      },
+      "assignedLicenses": []
+    }
+  ]
+}

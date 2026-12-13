@@ -1,0 +1,15 @@
+{
+  "value": [
+    {
+      "displayName": "Integracion ERP",
+      "appId": "1",
+      "passwordCredentials": [
+        {
+          "startDateTime": "2020-01-01T00:00:00Z",
+          "endDateTime": "2099-01-01T00:00:00Z"
+        }
+      ],
+      "keyCredentials": []
+    }
+  ]
+}

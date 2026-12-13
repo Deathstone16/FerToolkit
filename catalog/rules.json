@@ -1,100 +1,814 @@
 {
-  "_info": "Gravedad, categoría y remedio de cada hallazgo (al estilo de las reglas de PingCastle y PrivescCheck). Se aplica la PRIMERA regla cuyo patrón (expresión regular, sin distinguir mayúsculas) coincide con el texto del hallazgo; si ninguna coincide, se usa el valor por defecto del módulo. Tweak = Id de catalog/tweaks.json que lo corrige.",
-  "weights": { "Crítica": 30, "Alta": 15, "Media": 5, "Baja": 1, "Info": 0 },
+  "_info": "Gravedad, categoría y remedio de cada hallazgo (al estilo de las reglas de PingCastle y PrivescCheck). Se aplica la PRIMERA regla cuyo patrón (expresión regular, sin distinguir mayúsculas) coincide con el texto del hallazgo; si ninguna coincide, se usa el valor por defecto del módulo. Tweak = Id de catalog/tweaks.json que lo corrige. Mitre = técnica de MITRE ATT&CK relacionada (https://attack.mitre.org). outsideGlobal = categorías que se muestran pero no cuentan en el riesgo global.",
+  "weights": {
+    "Crítica": 30,
+    "Alta": 15,
+    "Media": 5,
+    "Baja": 1,
+    "Info": 0
+  },
   "defaults": {
-    "system": { "Severity": "Media", "Category": "Mantenimiento" },
-    "processes": { "Severity": "Media", "Category": "Amenazas" },
-    "persistence": { "Severity": "Media", "Category": "Amenazas" },
-    "network": { "Severity": "Baja", "Category": "Red" },
-    "connectivity": { "Severity": "Media", "Category": "Red" },
-    "downloads": { "Severity": "Media", "Category": "Amenazas" },
-    "drivers": { "Severity": "Baja", "Category": "Mantenimiento" },
-    "vpn": { "Severity": "Media", "Category": "Red" },
-    "security": { "Severity": "Media", "Category": "Cuentas" },
-    "health": { "Severity": "Media", "Category": "Hardware" },
-    "hardening": { "Severity": "Media", "Category": "Configuración" },
-    "ad": { "Severity": "Media", "Category": "Cuentas" },
-    "autoruns": { "Severity": "Baja", "Category": "Amenazas" },
-    "hayabusa": { "Severity": "Alta", "Category": "Amenazas" },
-    "virustotal": { "Severity": "Alta", "Category": "Amenazas" },
-    "forensic": { "Severity": "Info", "Category": "Mantenimiento" },
-    "nmap": { "Severity": "Baja", "Category": "Exposición" },
-    "trafico": { "Severity": "Media", "Category": "Red" },
-    "*": { "Severity": "Media", "Category": "Otros" }
+    "system": {
+      "Severity": "Media",
+      "Category": "Mantenimiento"
+    },
+    "processes": {
+      "Severity": "Media",
+      "Category": "Amenazas"
+    },
+    "persistence": {
+      "Severity": "Media",
+      "Category": "Amenazas"
+    },
+    "network": {
+      "Severity": "Baja",
+      "Category": "Red"
+    },
+    "connectivity": {
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    "downloads": {
+      "Severity": "Media",
+      "Category": "Amenazas"
+    },
+    "drivers": {
+      "Severity": "Baja",
+      "Category": "Mantenimiento"
+    },
+    "vpn": {
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    "security": {
+      "Severity": "Media",
+      "Category": "Cuentas"
+    },
+    "health": {
+      "Severity": "Media",
+      "Category": "Hardware"
+    },
+    "hardening": {
+      "Severity": "Media",
+      "Category": "Configuración"
+    },
+    "ad": {
+      "Severity": "Media",
+      "Category": "Cuentas"
+    },
+    "autoruns": {
+      "Severity": "Baja",
+      "Category": "Amenazas"
+    },
+    "hayabusa": {
+      "Severity": "Alta",
+      "Category": "Amenazas"
+    },
+    "virustotal": {
+      "Severity": "Alta",
+      "Category": "Amenazas"
+    },
+    "forensic": {
+      "Severity": "Info",
+      "Category": "Mantenimiento"
+    },
+    "nmap": {
+      "Severity": "Baja",
+      "Category": "Exposición"
+    },
+    "trafico": {
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    "*": {
+      "Severity": "Media",
+      "Category": "Otros"
+    },
+    "inventory": {
+      "Severity": "Baja",
+      "Category": "Mantenimiento"
+    },
+    "compliance": {
+      "Severity": "Baja",
+      "Category": "Cumplimiento"
+    },
+    "vulnintel": {
+      "Severity": "Media",
+      "Category": "Vulnerabilidades"
+    },
+    "m365": {
+      "Severity": "Media",
+      "Category": "Cuentas"
+    }
   },
   "rules": [
-    { "Id": "INFO-SIN-ADMIN", "Pattern": "sin administrador|se requiere administrador|se analizaron solo|no tenían eventos en el periodo", "Severity": "Info" },
-    { "Id": "RED-VULNERABLE", "Pattern": "^Red: .* VULNERABLE", "Severity": "Crítica", "Category": "Vulnerabilidades" },
-    { "Id": "RED-DOCKER", "Pattern": "^Red: .*API de Docker", "Severity": "Crítica", "Category": "Exposición" },
-    { "Id": "TRAF-CREDENCIALES", "Pattern": "^Tráfico: credenciales visibles", "Severity": "Crítica", "Category": "Red" },
-    { "Id": "RED-SIN-PASSWORD", "Pattern": "^Red: .*(FTP anónimo|VNC sin contraseña|comunidad SNMP 'public' responde)", "Severity": "Alta", "Category": "Exposición" },
-    { "Id": "RED-SO-SIN-SOPORTE", "Pattern": "^Red: .*sistema operativo sin soporte", "Severity": "Alta", "Category": "Vulnerabilidades" },
-    { "Id": "RED-TEXTO-PLANO", "Pattern": "^(Red|Tráfico): .*texto plano", "Severity": "Alta", "Category": "Red" },
-    { "Id": "RED-BD-EXPUESTA", "Pattern": "^Red: .*Base de datos expuesta", "Severity": "Alta", "Category": "Exposición" },
-    { "Id": "RED-INDUSTRIAL", "Pattern": "^Red: .*protocolo industrial", "Severity": "Alta", "Category": "Exposición" },
-    { "Id": "RED-SMB1", "Pattern": "^(Red|Tráfico): .*SMBv1", "Severity": "Alta", "Category": "Red" },
-    { "Id": "RED-SMB-FIRMA", "Pattern": "^Red: .*firma SMB no obligatoria", "Severity": "Media", "Category": "Red" },
-    { "Id": "RED-TLS-DEBIL", "Pattern": "^Red: .*TLS débil", "Severity": "Media", "Category": "Red" },
-    { "Id": "RED-CERT-CADUCADO", "Pattern": "^Red: .*certificado caducado", "Severity": "Media", "Category": "Red" },
-    { "Id": "RED-CERT-AUTOFIRMADO", "Pattern": "^Red: .*certificado autofirmado", "Severity": "Baja", "Category": "Red" },
-    { "Id": "RED-ADMIN-REMOTA", "Pattern": "^Red: .*Administración remota expuesta", "Severity": "Media", "Category": "Exposición" },
-    { "Id": "RED-SIN-AUTENTICACION", "Pattern": "^(Red|Tráfico): .*sin autenticación", "Severity": "Media", "Category": "Exposición" },
-    { "Id": "RED-UPNP", "Pattern": "^(Red|Tráfico): .*UPnP", "Severity": "Media", "Category": "Exposición" },
-    { "Id": "TRAF-DIFUSION", "Pattern": "^Tráfico: .*por difusión", "Severity": "Media", "Category": "Red" },
-    { "Id": "TRAF-RETRANSMISIONES", "Pattern": "^Tráfico: .*retransmisiones TCP", "Severity": "Media", "Category": "Rendimiento" },
-
-    { "Id": "VT-MALICIOSO", "Pattern": "^VirusTotal: \\d+ motores marcan como malicioso", "Severity": "Crítica", "Category": "Amenazas" },
-    { "Id": "VT-SOSPECHOSO", "Pattern": "^VirusTotal: .*sospechoso", "Severity": "Media", "Category": "Amenazas" },
-    { "Id": "SIGMA-CRITICO", "Pattern": "^Hayabusa \\[crit", "Severity": "Crítica", "Category": "Amenazas" },
-    { "Id": "SIGMA-ALTO", "Pattern": "^Hayabusa \\[high", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "LOG-BORRADO", "Pattern": "registro de eventos Security fue BORRADO", "Severity": "Crítica", "Category": "Amenazas" },
-    { "Id": "DEFENDER-DETECCIONES", "Pattern": "Defender detectó|Defender: \\d+ detecciones|Defender registró", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "PERSIST-SECUESTRO", "Pattern": "IFEO Debugger|Winlogon Shell modificado|Winlogon Userinit inusual|AppInit_DLLs", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "PROC-CMD-SOSPECHOSA", "Pattern": "Línea de comando sospechosa|Cadena inusual", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "SVC-NUEVO-RIESGO", "Pattern": "Servicio nuevo instalado desde ruta riesgosa", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "DESCARGA-DOBLE-EXT", "Pattern": "Descarga con doble extensión", "Severity": "Alta", "Category": "Amenazas" },
-    { "Id": "WMI-CONSUMIDOR", "Pattern": "consumidores de eventos WMI", "Severity": "Media", "Category": "Amenazas" },
-
-    { "Id": "PRIV-SERVICIO-MODIFICABLE", "Pattern": "escalada a SYSTEM", "Severity": "Crítica", "Category": "Configuración" },
-    { "Id": "PRIV-ALWAYSINSTALLELEVATED", "Pattern": "AlwaysInstallElevated", "Severity": "Crítica", "Category": "Configuración", "Tweak": "DisableAlwaysInstallElevated" },
-    { "Id": "PRIV-RUTAS", "Pattern": "sin comillas EXPLOTABLE|Carpeta del PATH del sistema modificable|Tarea de SYSTEM .*modificable|secuestro de DLL", "Severity": "Alta", "Category": "Configuración" },
-    { "Id": "CFG-WDIGEST", "Pattern": "WDigest", "Severity": "Alta", "Category": "Configuración", "Tweak": "DisableWDigest" },
-    { "Id": "CFG-UAC-OFF", "Pattern": "UAC activado \\(EnableLUA\\)", "Severity": "Alta", "Category": "Configuración", "Tweak": "EnableUac" },
-    { "Id": "CFG-UAC-PROMPT", "Pattern": "UAC pide confirmación", "Severity": "Media", "Category": "Configuración", "Tweak": "EnableUac" },
-    { "Id": "CFG-AUTOLOGON", "Pattern": "Inicio de sesión automático con contraseña", "Severity": "Alta", "Category": "Cuentas" },
-    { "Id": "CFG-SMB1", "Pattern": "SMBv1", "Severity": "Alta", "Category": "Red" },
-    { "Id": "CFG-LLMNR", "Pattern": "LLMNR", "Severity": "Media", "Category": "Red", "Tweak": "DisableLLMNR" },
-    { "Id": "CFG-RDP-NLA", "Pattern": "Escritorio remoto con NLA", "Severity": "Media", "Category": "Red", "Tweak": "EnableRdpNla" },
-    { "Id": "CFG-SMB-FIRMA", "Pattern": "Firma SMB", "Severity": "Media", "Category": "Red" },
-    { "Id": "CFG-LM", "Pattern": "Nivel de autenticación LAN Manager", "Severity": "Media", "Category": "Configuración" },
-    { "Id": "CFG-TOKENFILTER", "Pattern": "LocalAccountTokenFilterPolicy", "Severity": "Media", "Category": "Configuración" },
-    { "Id": "CFG-LAPS", "Pattern": "LAPS", "Severity": "Media", "Category": "Cuentas" },
-    { "Id": "CFG-SECUREBOOT", "Pattern": "Secure Boot|Protección contra alteraciones", "Severity": "Media", "Category": "Configuración" },
-    { "Id": "CFG-LSA", "Pattern": "RunAsPPL|Credential Guard", "Severity": "Baja", "Category": "Configuración" },
-    { "Id": "CFG-INVITADO", "Pattern": "Cuenta Invitado habilitada", "Severity": "Alta", "Category": "Cuentas" },
-    { "Id": "CFG-POLITICA-PWD", "Pattern": "Longitud mínima de contraseña|Bloqueo tras intentos|no bloquea cuentas|longitud mínima de contraseña del dominio", "Severity": "Media", "Category": "Cuentas" },
-    { "Id": "CFG-AV-OFF", "Pattern": "protección en tiempo real DESACTIVADA|Firewall de Windows desactivado", "Severity": "Alta", "Category": "Configuración" },
-    { "Id": "CFG-SIN-PWD", "Pattern": "no exige contraseña|no requiere contraseña", "Severity": "Alta", "Category": "Cuentas" },
-    { "Id": "CFG-BITLOCKER", "Pattern": "BitLocker sin protección", "Severity": "Media", "Category": "Configuración" },
-    { "Id": "CFG-RDP-ON", "Pattern": "Escritorio remoto \\(RDP\\) está HABILITADO", "Severity": "Baja", "Category": "Red" },
-
-    { "Id": "CTA-ALTAS-GRUPOS", "Pattern": "altas en grupos de seguridad", "Severity": "Alta", "Category": "Cuentas" },
-    { "Id": "CTA-NUEVAS", "Pattern": "cuentas de usuario creadas", "Severity": "Media", "Category": "Cuentas" },
-    { "Id": "AD-ASREP-KERB", "Pattern": "AS-REP|Kerberoasting|delegación sin restricciones", "Severity": "Alta", "Category": "Cuentas" },
-    { "Id": "AD-DC", "Pattern": "sistema sin soporte|replicación con errores|PrintNightmare", "Severity": "Alta", "Category": "Mantenimiento" },
-    { "Id": "AD-KRBTGT", "Pattern": "krbtgt", "Severity": "Media", "Category": "Cuentas" },
-    { "Id": "AD-OBSOLETAS", "Pattern": "sin iniciar sesión en 90 días", "Severity": "Baja", "Category": "Cuentas" },
-
-    { "Id": "HW-DISCO-FALLA", "Pattern": "estado de salud|errores sin corregir", "Severity": "Crítica", "Category": "Hardware" },
-    { "Id": "HW-BSOD", "Pattern": "Pantallazos azules|WHEA", "Severity": "Alta", "Category": "Hardware" },
-    { "Id": "HW-DESGASTE", "Pattern": "desgaste|Batería al|Kernel-Power|°C", "Severity": "Media", "Category": "Hardware" },
-
-    { "Id": "VPN-INSEGURA", "Pattern": "PPTP|credenciales recordadas|guarda credenciales|cifrado débil|autenticación débil", "Severity": "Alta", "Category": "Red" },
-
-    { "Id": "MNT-PARCHES", "Pattern": "última revisión de parche instalada es de hace más de 90 días", "Severity": "Alta", "Category": "Mantenimiento" },
-    { "Id": "MNT-REINICIO", "Pattern": "reinicio pendiente|días sin reiniciar", "Severity": "Baja", "Category": "Mantenimiento" },
-    { "Id": "MNT-FIRMAS", "Pattern": "firmas con \\d+ días", "Severity": "Media", "Category": "Mantenimiento" },
-
-    { "Id": "SIN-FIRMA", "Pattern": "^(?!Autoruns).*(sin firma válida|sin firma verificada|sin firma digital)", "Severity": "Media", "Category": "Amenazas" }
+    {
+      "Id": "INFO-SIN-ADMIN",
+      "Pattern": "sin administrador|se requiere administrador|se analizaron solo|no tenían eventos en el periodo",
+      "Severity": "Info"
+    },
+    {
+      "Id": "M365-LIMITE",
+      "Pattern": "^M365: no se pudieron revisar",
+      "Severity": "Info",
+      "Category": "Cuentas"
+    },
+    {
+      "Id": "M365-SIN-MFA",
+      "Pattern": "^M365: ni Security Defaults ni",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-MFA-ADMIN",
+      "Pattern": "^M365: .*administradores sin MFA",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-LEGACY",
+      "Pattern": "^M365: no se bloquea la autenticación heredada",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-CONSENT",
+      "Pattern": "^M365: .*consentir permisos",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1528"
+    },
+    {
+      "Id": "M365-RIESGO",
+      "Pattern": "^M365: .*usuarios con riesgo",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-MFA-USUARIOS",
+      "Pattern": "^M365: .*usuarios sin MFA",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-ADMINS",
+      "Pattern": "^M365: .*administrador(es)? global",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-INVITAR",
+      "Pattern": "^M365: cualquiera, incluidos los invitados",
+      "Severity": "Media",
+      "Category": "Cuentas"
+    },
+    {
+      "Id": "M365-APPS-CRED",
+      "Pattern": "^M365: .*(secretos|certificados) de aplicaciones",
+      "Severity": "Media",
+      "Category": "Mantenimiento",
+      "Mitre": "T1098.001"
+    },
+    {
+      "Id": "M365-INACTIVOS",
+      "Pattern": "^M365: .*sin iniciar sesión",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1078.004"
+    },
+    {
+      "Id": "M365-SCORE",
+      "Pattern": "^M365: Secure Score",
+      "Severity": "Media",
+      "Category": "Configuración"
+    },
+    {
+      "Id": "M365-APPS-REG",
+      "Pattern": "^M365: los usuarios pueden registrar",
+      "Severity": "Baja",
+      "Category": "Configuración",
+      "Mitre": "T1098.001"
+    },
+    {
+      "Id": "M365-LICENCIAS",
+      "Pattern": "^M365: licencias sin asignar",
+      "Severity": "Baja",
+      "Category": "Licencias"
+    },
+    {
+      "Id": "AD-DCSYNC",
+      "Pattern": "^AD: .*DCSync",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1003.006"
+    },
+    {
+      "Id": "AD-ESC",
+      "Pattern": "^AD: plantilla de certificado vulnerable",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1649"
+    },
+    {
+      "Id": "AD-GPP",
+      "Pattern": "^AD: .*GPP cpassword",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1552.006"
+    },
+    {
+      "Id": "AD-RBCD",
+      "Pattern": "^AD: delegación RBCD",
+      "Severity": "Crítica",
+      "Category": "Cuentas",
+      "Mitre": "T1134"
+    },
+    {
+      "Id": "AD-DELEG-PT",
+      "Pattern": "^AD: .*transición de protocolo",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1558"
+    },
+    {
+      "Id": "AD-OPERADORES",
+      "Pattern": "^AD: el grupo .*debería estar vacío",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1078.002"
+    },
+    {
+      "Id": "AD-TRUST",
+      "Pattern": "^AD: la confianza con",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1134.005"
+    },
+    {
+      "Id": "AD-LDAP",
+      "Pattern": "^AD: el controlador no exige (firma LDAP|channel binding)",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "AD-DES",
+      "Pattern": "^AD: .*cifrado DES",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1558"
+    },
+    {
+      "Id": "AD-PRIV-PROTECCION",
+      "Pattern": "^AD: .*(confidencial y no se puede delegar|Protected Users)",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1558"
+    },
+    {
+      "Id": "AD-PRIV-PWD",
+      "Pattern": "^AD: .*privilegiadas con (la contraseña sin cambiar|contraseña que nunca caduca)",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1110"
+    },
+    {
+      "Id": "AD-PRE2K",
+      "Pattern": "^AD: «Acceso compatible",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1087.002"
+    },
+    {
+      "Id": "VULN-SIN-KEV",
+      "Pattern": "^CVE: no se pudo",
+      "Severity": "Info",
+      "Category": "Vulnerabilidades"
+    },
+    {
+      "Id": "VULN-KEV",
+      "Pattern": "^CVE: CVE-.*catálogo KEV",
+      "Severity": "Crítica",
+      "Category": "Vulnerabilidades",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "VULN-EPSS",
+      "Pattern": "^CVE: CVE-.*EPSS",
+      "Severity": "Alta",
+      "Category": "Vulnerabilidades",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "SOP-SIN-SOPORTE",
+      "Pattern": "^Soporte: .*sin soporte",
+      "Severity": "Alta",
+      "Category": "Mantenimiento",
+      "Mitre": "T1203"
+    },
+    {
+      "Id": "SOP-PRONTO",
+      "Pattern": "^Soporte: .*deja de tener soporte",
+      "Severity": "Media",
+      "Category": "Mantenimiento"
+    },
+    {
+      "Id": "SOP-WIN11",
+      "Pattern": "^Soporte: el equipo no cumple",
+      "Severity": "Baja",
+      "Category": "Mantenimiento"
+    },
+    {
+      "Id": "LIC-NO-ACTIVADO",
+      "Pattern": "^Licencia: ",
+      "Severity": "Media",
+      "Category": "Licencias"
+    },
+    {
+      "Id": "INV-TPM",
+      "Pattern": "^Inventario: el TPM",
+      "Severity": "Baja",
+      "Category": "Configuración",
+      "Mitre": "T1005"
+    },
+    {
+      "Id": "CIS-ALTA",
+      "Pattern": "^CIS-[\\w.]+ .*\\(prioridad alta\\)",
+      "Severity": "Alta",
+      "Category": "Cumplimiento"
+    },
+    {
+      "Id": "CIS-MEDIA",
+      "Pattern": "^CIS-[\\w.]+ .*\\(prioridad media\\)",
+      "Severity": "Media",
+      "Category": "Cumplimiento"
+    },
+    {
+      "Id": "CIS-BAJA",
+      "Pattern": "^CIS-[\\w.]+ .*\\(prioridad baja\\)",
+      "Severity": "Baja",
+      "Category": "Cumplimiento"
+    },
+    {
+      "Id": "RED-VULNERABLE",
+      "Pattern": "^Red: .* VULNERABLE",
+      "Severity": "Crítica",
+      "Category": "Vulnerabilidades",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "RED-DOCKER",
+      "Pattern": "^Red: .*API de Docker",
+      "Severity": "Crítica",
+      "Category": "Exposición",
+      "Mitre": "T1610"
+    },
+    {
+      "Id": "TRAF-CREDENCIALES",
+      "Pattern": "^Tráfico: credenciales visibles",
+      "Severity": "Crítica",
+      "Category": "Red",
+      "Mitre": "T1040"
+    },
+    {
+      "Id": "RED-SIN-PASSWORD",
+      "Pattern": "^Red: .*(FTP anónimo|VNC sin contraseña|comunidad SNMP 'public' responde)",
+      "Severity": "Alta",
+      "Category": "Exposición",
+      "Mitre": "T1078"
+    },
+    {
+      "Id": "RED-SO-SIN-SOPORTE",
+      "Pattern": "^Red: .*sistema operativo sin soporte",
+      "Severity": "Alta",
+      "Category": "Vulnerabilidades",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "RED-TEXTO-PLANO",
+      "Pattern": "^(Red|Tráfico): .*texto plano",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1040"
+    },
+    {
+      "Id": "RED-BD-EXPUESTA",
+      "Pattern": "^Red: .*Base de datos expuesta",
+      "Severity": "Alta",
+      "Category": "Exposición",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "RED-INDUSTRIAL",
+      "Pattern": "^Red: .*protocolo industrial",
+      "Severity": "Alta",
+      "Category": "Exposición",
+      "Mitre": "T0886"
+    },
+    {
+      "Id": "RED-SMB1",
+      "Pattern": "^(Red|Tráfico): .*SMBv1",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1210"
+    },
+    {
+      "Id": "RED-SMB-FIRMA",
+      "Pattern": "^Red: .*firma SMB no obligatoria",
+      "Severity": "Media",
+      "Category": "Red",
+      "Mitre": "T1557.001"
+    },
+    {
+      "Id": "RED-TLS-DEBIL",
+      "Pattern": "^Red: .*TLS débil",
+      "Severity": "Media",
+      "Category": "Red",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "RED-CERT-CADUCADO",
+      "Pattern": "^Red: .*certificado caducado",
+      "Severity": "Media",
+      "Category": "Red",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "RED-CERT-AUTOFIRMADO",
+      "Pattern": "^Red: .*certificado autofirmado",
+      "Severity": "Baja",
+      "Category": "Red",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "RED-ADMIN-REMOTA",
+      "Pattern": "^Red: .*Administración remota expuesta",
+      "Severity": "Media",
+      "Category": "Exposición",
+      "Mitre": "T1021"
+    },
+    {
+      "Id": "RED-SIN-AUTENTICACION",
+      "Pattern": "^(Red|Tráfico): .*sin autenticación",
+      "Severity": "Media",
+      "Category": "Exposición",
+      "Mitre": "T1078"
+    },
+    {
+      "Id": "RED-UPNP",
+      "Pattern": "^(Red|Tráfico): .*UPnP",
+      "Severity": "Media",
+      "Category": "Exposición",
+      "Mitre": "T1190"
+    },
+    {
+      "Id": "TRAF-DIFUSION",
+      "Pattern": "^Tráfico: .*por difusión",
+      "Severity": "Media",
+      "Category": "Red",
+      "Mitre": "T1557.001"
+    },
+    {
+      "Id": "TRAF-RETRANSMISIONES",
+      "Pattern": "^Tráfico: .*retransmisiones TCP",
+      "Severity": "Media",
+      "Category": "Rendimiento"
+    },
+    {
+      "Id": "VT-MALICIOSO",
+      "Pattern": "^VirusTotal: \\d+ motores marcan como malicioso",
+      "Severity": "Crítica",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "VT-SOSPECHOSO",
+      "Pattern": "^VirusTotal: .*sospechoso",
+      "Severity": "Media",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "SIGMA-CRITICO",
+      "Pattern": "^Hayabusa \\[crit",
+      "Severity": "Crítica",
+      "Category": "Amenazas"
+    },
+    {
+      "Id": "SIGMA-ALTO",
+      "Pattern": "^Hayabusa \\[high",
+      "Severity": "Alta",
+      "Category": "Amenazas"
+    },
+    {
+      "Id": "LOG-BORRADO",
+      "Pattern": "registro de eventos Security fue BORRADO",
+      "Severity": "Crítica",
+      "Category": "Amenazas",
+      "Mitre": "T1070.001"
+    },
+    {
+      "Id": "DEFENDER-DETECCIONES",
+      "Pattern": "Defender detectó|Defender: \\d+ detecciones|Defender registró",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1204"
+    },
+    {
+      "Id": "PERSIST-SECUESTRO",
+      "Pattern": "IFEO Debugger|Winlogon Shell modificado|Winlogon Userinit inusual|AppInit_DLLs",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1546"
+    },
+    {
+      "Id": "PROC-CMD-SOSPECHOSA",
+      "Pattern": "Línea de comando sospechosa|Cadena inusual",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1059"
+    },
+    {
+      "Id": "SVC-NUEVO-RIESGO",
+      "Pattern": "Servicio nuevo instalado desde ruta riesgosa",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1543.003"
+    },
+    {
+      "Id": "DESCARGA-DOBLE-EXT",
+      "Pattern": "Descarga con doble extensión",
+      "Severity": "Alta",
+      "Category": "Amenazas",
+      "Mitre": "T1036.007"
+    },
+    {
+      "Id": "WMI-CONSUMIDOR",
+      "Pattern": "consumidores de eventos WMI",
+      "Severity": "Media",
+      "Category": "Amenazas",
+      "Mitre": "T1546.003"
+    },
+    {
+      "Id": "PRIV-SERVICIO-MODIFICABLE",
+      "Pattern": "escalada a SYSTEM",
+      "Severity": "Crítica",
+      "Category": "Configuración",
+      "Mitre": "T1574.010"
+    },
+    {
+      "Id": "PRIV-ALWAYSINSTALLELEVATED",
+      "Pattern": "AlwaysInstallElevated",
+      "Severity": "Crítica",
+      "Category": "Configuración",
+      "Tweak": "DisableAlwaysInstallElevated",
+      "Mitre": "T1548.002"
+    },
+    {
+      "Id": "PRIV-RUTAS",
+      "Pattern": "sin comillas EXPLOTABLE|Carpeta del PATH del sistema modificable|Tarea de SYSTEM .*modificable|secuestro de DLL",
+      "Severity": "Alta",
+      "Category": "Configuración",
+      "Mitre": "T1574.009"
+    },
+    {
+      "Id": "CFG-WDIGEST",
+      "Pattern": "WDigest",
+      "Severity": "Alta",
+      "Category": "Configuración",
+      "Tweak": "DisableWDigest",
+      "Mitre": "T1003.001"
+    },
+    {
+      "Id": "CFG-UAC-OFF",
+      "Pattern": "UAC activado \\(EnableLUA\\)",
+      "Severity": "Alta",
+      "Category": "Configuración",
+      "Tweak": "EnableUac",
+      "Mitre": "T1548.002"
+    },
+    {
+      "Id": "CFG-UAC-PROMPT",
+      "Pattern": "UAC pide confirmación",
+      "Severity": "Media",
+      "Category": "Configuración",
+      "Tweak": "EnableUac",
+      "Mitre": "T1548.002"
+    },
+    {
+      "Id": "CFG-AUTOLOGON",
+      "Pattern": "Inicio de sesión automático con contraseña",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1552.002"
+    },
+    {
+      "Id": "CFG-SMB1",
+      "Pattern": "SMBv1",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1210"
+    },
+    {
+      "Id": "CFG-LLMNR",
+      "Pattern": "LLMNR",
+      "Severity": "Media",
+      "Category": "Red",
+      "Tweak": "DisableLLMNR",
+      "Mitre": "T1557.001"
+    },
+    {
+      "Id": "CFG-RDP-NLA",
+      "Pattern": "Escritorio remoto con NLA",
+      "Severity": "Media",
+      "Category": "Red",
+      "Tweak": "EnableRdpNla",
+      "Mitre": "T1021.001"
+    },
+    {
+      "Id": "CFG-SMB-FIRMA",
+      "Pattern": "Firma SMB",
+      "Severity": "Media",
+      "Category": "Red",
+      "Mitre": "T1557.001"
+    },
+    {
+      "Id": "CFG-LM",
+      "Pattern": "Nivel de autenticación LAN Manager",
+      "Severity": "Media",
+      "Category": "Configuración",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "CFG-TOKENFILTER",
+      "Pattern": "LocalAccountTokenFilterPolicy",
+      "Severity": "Media",
+      "Category": "Configuración",
+      "Mitre": "T1550.002"
+    },
+    {
+      "Id": "CFG-LAPS",
+      "Pattern": "LAPS",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1078.003"
+    },
+    {
+      "Id": "CFG-SECUREBOOT",
+      "Pattern": "Secure Boot|Protección contra alteraciones",
+      "Severity": "Media",
+      "Category": "Configuración",
+      "Mitre": "T1542"
+    },
+    {
+      "Id": "CFG-LSA",
+      "Pattern": "RunAsPPL|Credential Guard",
+      "Severity": "Baja",
+      "Category": "Configuración",
+      "Mitre": "T1003.001"
+    },
+    {
+      "Id": "CFG-INVITADO",
+      "Pattern": "Cuenta Invitado habilitada",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1078.001"
+    },
+    {
+      "Id": "CFG-POLITICA-PWD",
+      "Pattern": "Longitud mínima de contraseña|Bloqueo tras intentos|no bloquea cuentas|longitud mínima de contraseña del dominio",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1110"
+    },
+    {
+      "Id": "CFG-AV-OFF",
+      "Pattern": "protección en tiempo real DESACTIVADA|Firewall de Windows desactivado",
+      "Severity": "Alta",
+      "Category": "Configuración",
+      "Mitre": "T1562.001"
+    },
+    {
+      "Id": "CFG-SIN-PWD",
+      "Pattern": "no exige contraseña|no requiere contraseña",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1078"
+    },
+    {
+      "Id": "CFG-BITLOCKER",
+      "Pattern": "BitLocker sin protección",
+      "Severity": "Media",
+      "Category": "Configuración",
+      "Mitre": "T1005"
+    },
+    {
+      "Id": "CFG-RDP-ON",
+      "Pattern": "Escritorio remoto \\(RDP\\) está HABILITADO",
+      "Severity": "Baja",
+      "Category": "Red",
+      "Mitre": "T1021.001"
+    },
+    {
+      "Id": "CTA-ALTAS-GRUPOS",
+      "Pattern": "altas en grupos de seguridad",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1098"
+    },
+    {
+      "Id": "CTA-NUEVAS",
+      "Pattern": "cuentas de usuario creadas",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1136.001"
+    },
+    {
+      "Id": "AD-ASREP-KERB",
+      "Pattern": "AS-REP|Kerberoasting|delegación sin restricciones",
+      "Severity": "Alta",
+      "Category": "Cuentas",
+      "Mitre": "T1558"
+    },
+    {
+      "Id": "AD-DC",
+      "Pattern": "sistema sin soporte|replicación con errores|PrintNightmare",
+      "Severity": "Alta",
+      "Category": "Mantenimiento"
+    },
+    {
+      "Id": "AD-KRBTGT",
+      "Pattern": "krbtgt",
+      "Severity": "Media",
+      "Category": "Cuentas",
+      "Mitre": "T1558.001"
+    },
+    {
+      "Id": "AD-OBSOLETAS",
+      "Pattern": "sin iniciar sesión en 90 días",
+      "Severity": "Baja",
+      "Category": "Cuentas",
+      "Mitre": "T1078.002"
+    },
+    {
+      "Id": "HW-DISCO-FALLA",
+      "Pattern": "estado de salud|errores sin corregir",
+      "Severity": "Crítica",
+      "Category": "Hardware"
+    },
+    {
+      "Id": "HW-BSOD",
+      "Pattern": "Pantallazos azules|WHEA",
+      "Severity": "Alta",
+      "Category": "Hardware"
+    },
+    {
+      "Id": "HW-DESGASTE",
+      "Pattern": "desgaste|Batería al|Kernel-Power|°C",
+      "Severity": "Media",
+      "Category": "Hardware"
+    },
+    {
+      "Id": "VPN-INSEGURA",
+      "Pattern": "PPTP|credenciales recordadas|guarda credenciales|cifrado débil|autenticación débil",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1040"
+    },
+    {
+      "Id": "MNT-PARCHES",
+      "Pattern": "última revisión de parche instalada es de hace más de 90 días",
+      "Severity": "Alta",
+      "Category": "Mantenimiento",
+      "Mitre": "T1203"
+    },
+    {
+      "Id": "MNT-REINICIO",
+      "Pattern": "reinicio pendiente|días sin reiniciar",
+      "Severity": "Baja",
+      "Category": "Mantenimiento"
+    },
+    {
+      "Id": "MNT-FIRMAS",
+      "Pattern": "firmas con \\d+ días",
+      "Severity": "Media",
+      "Category": "Mantenimiento"
+    },
+    {
+      "Id": "SIN-FIRMA",
+      "Pattern": "^(?!Autoruns).*(sin firma válida|sin firma verificada|sin firma digital)",
+      "Severity": "Media",
+      "Category": "Amenazas",
+      "Mitre": "T1553.002"
+    }
+  ],
+  "outsideGlobal": [
+    "Cumplimiento"
   ]
 }

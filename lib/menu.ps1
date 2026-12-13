@@ -441,8 +441,11 @@ function Show-FerAuditMenu {
         Write-FerOption '12' 'Recolección forense' '- evtx, prefetch, tareas, Amcache, SRUM -> ZIP'
         Write-FerOption '13' 'Personalizada' '- eliges los módulos'
         Write-FerOption '14' 'Ajustes de auditoría' "- días: $($script:S.Days), VirusTotal: $(Show-FerYesNo $script:S.VirusTotal)"
+        Write-FerOption '15' 'Comprobación rápida (semáforo)' '- 13 controles básicos en unos 20 segundos'
+        Write-FerOption '16' 'Inventario y licencias' '- hardware, Windows/Office, soporte, Windows 11'
+        Write-FerOption '17' 'Cumplimiento CIS' '- línea base de buenas prácticas (como administrador)'
         Write-FerOption '0' 'Volver'
-        switch (Read-FerChoice (Get-FerRange 0 14)) {
+        switch (Read-FerChoice (Get-FerRange 0 17)) {
             '0' { return }
             '1' { Start-FerAuditRun }
             '2' { Start-FerAuditRun -Modules system, processes, persistence, security, health }
@@ -468,6 +471,9 @@ function Show-FerAuditMenu {
                 if ($sel.Count) { Start-FerAuditRun -Modules $sel } else { Write-Host '   Nada seleccionado.' -ForegroundColor Yellow; Wait-FerKey }
             }
             '14' { Show-FerAuditSettings }
+            '15' { Start-FerAuditRun -Modules system, hardening, inventory }
+            '16' { Start-FerAuditRun -Modules inventory }
+            '17' { Start-FerAuditRun -Modules compliance }
         }
     }
 }
@@ -908,6 +914,103 @@ function Show-FerNetMenu {
 }
 #endregion
 
+#region ---- Microsoft 365 ----
+function Show-FerM365Menu {
+    while ($true) {
+        Show-FerScreen 'MICROSOFT 365 / ENTRA ID  (solo lectura)'
+        Write-Host '   Inicias sesión en la ventana de Microsoft: Fer Toolkit no ve la contraseña ni guarda el token.' -ForegroundColor Gray
+        Write-Host ''
+        Write-FerOption '1' 'Auditar un inquilino' '- MFA, acceso condicional, admins, invitados, apps, licencias'
+        Write-FerOption '2' 'Auditar con código de dispositivo' '- para iniciar sesión desde otro equipo o el móvil'
+        Write-FerOption '3' 'Instalar el módulo de Microsoft Graph' '- para tu usuario, una sola vez'
+        Write-FerOption '4' 'Cerrar la sesión de Microsoft 365'
+        Write-FerOption '0' 'Volver'
+        switch (Read-FerChoice (Get-FerRange 0 4)) {
+            '0' { return }
+            { $_ -in '1', '2' } {
+                $tenant = Read-FerText 'Dominio del inquilino (ej. cliente.onmicrosoft.com; Enter = el de la cuenta con la que entres)'
+                $client = Read-FerText "Cliente (Enter = $(if ($script:S.Client) { $script:S.Client } else { 'ninguno' }))"
+                if (-not $client) { $client = $script:S.Client }
+                $p = @{ ForAI = [bool]$script:S.ForAI }
+                if ($tenant) { $p.TenantId = $tenant }
+                if ($client) { $p.Client = $client }
+                if ($_ -eq '2') { $p.UseDeviceCode = $true }
+                Write-Host ''
+                Invoke-FerSafe { Invoke-FerM365Audit @p | Format-List Estado, Riesgo, NivelRiesgo, Hallazgos, Nuevos, Resueltos, Informe | Out-Host }
+                Wait-FerKey
+            }
+            '3' { Write-Host ''; Invoke-FerSafe { Install-FerM365Tools }; Wait-FerKey }
+            '4' { Invoke-FerSafe { if (Get-Command Disconnect-MgGraph -ErrorAction SilentlyContinue) { Disconnect-MgGraph | Out-Null }; Write-Host '   Sesión cerrada.' -ForegroundColor Green }; Wait-FerKey }
+        }
+    }
+}
+#endregion
+
+#region ---- marca, MCP y RMM ----
+function Show-FerBrandMenu {
+    Write-Host ''
+    $b = Get-FerBrand
+    if ($b.Empresa) { $b | Format-List | Out-Host } else { Write-Host '   Sin marca: los informes salen con el estilo de Fer Toolkit.' -ForegroundColor Gray }
+    $v = Read-FerText 'Nombre de tu empresa (Enter = no cambiar, "-" = quitar la marca)'
+    if ($v -eq '-') { Invoke-FerSafe { Set-FerBrand -Clear -Confirm:$false; Write-Host '   Marca quitada.' -ForegroundColor Green }; Wait-FerKey; return }
+    $p = @{}
+    if ($v) { $p.Company = $v }
+    $logo = Read-FerText 'Ruta del logo (png, jpg, gif o svg de hasta 512 KB; Enter = no cambiar)'
+    if ($logo) { $p.Logo = $logo.Trim('"') }
+    $color = Read-FerText 'Color principal (#RRGGBB; Enter = no cambiar)'
+    if ($color) { $p.Color = $color }
+    $contact = Read-FerText 'Contacto (teléfono, correo o web; Enter = no cambiar)'
+    if ($contact) { $p.Contact = $contact }
+    $footer = Read-FerText 'Pie de página (ej. Confidencial; Enter = no cambiar)'
+    if ($footer) { $p.Footer = $footer }
+    if ($p.Count) { Invoke-FerSafe { Set-FerBrand @p -Confirm:$false | Format-List | Out-Host; Write-Host '   Se aplicará en los próximos informes.' -ForegroundColor Green } }
+    Wait-FerKey
+}
+
+function Show-FerMcpHelp {
+    Write-Host ''
+    @(
+        'Fer Toolkit puede usarse desde un asistente de IA (Claude Desktop, Claude Code, VS Code...) con MCP.',
+        'El servidor corre en ESTE equipo con tu sesión de Windows: la IA no ve contraseñas y recibe los',
+        'resultados anonimizados. Puede usar TODAS las funciones: auditar, red, Microsoft 365, informes y también',
+        'reparar, instalar, actualizar, ejecutar scripts o restaurar (eso lo marca como cambio y te pide confirmación).',
+        ''
+    ) | ForEach-Object { Write-Host "   $_" }
+    Write-FerOption '1' 'Claude Desktop' '- JSON para claude_desktop_config.json'
+    Write-FerOption '2' 'Claude Code' '- comando claude mcp add'
+    Write-FerOption '3' 'VS Code' '- JSON para .vscode/mcp.json'
+    Write-FerOption '0' 'Volver'
+    $c = Read-FerChoice (Get-FerRange 0 3)
+    if ($c -eq '0') { return }
+    $ro = (Read-FerText '¿Limitar la IA a solo lectura (sin reparar, instalar ni cambiar nada)? (s/N)') -match '^[sSyY]'
+    $client = @{ '1' = 'ClaudeDesktop'; '2' = 'ClaudeCode'; '3' = 'VSCode' }[$c]
+    $txt = Get-FerMcpConfig -Client $client -ReadOnly:$ro
+    Write-Host ''; Write-Host $txt -ForegroundColor Cyan; Write-Host ''
+    try { Set-Clipboard -Value $txt; Write-Host '   Copiado al portapapeles.' -ForegroundColor Green } catch { }
+    if ($client -eq 'ClaudeDesktop') { Write-Host "   Pégalo en: $env:APPDATA\Claude\claude_desktop_config.json y reinicia Claude Desktop." -ForegroundColor Gray }
+    Wait-FerKey
+}
+
+function Show-FerRmmHelp {
+    Write-Host ''
+    @(
+        'MODO DESATENDIDO: el RMM ejecuta rmm\FerToolkit-RMM.ps1 como SYSTEM, sin preguntas.',
+        'Imprime un JSON y termina con: 0 = sin hallazgos, 1 = hallazgos de la gravedad elegida (alerta),',
+        '2 = algún módulo falló, 3 = no se pudo auditar. El script descarga una versión fija y verifica su SHA256.',
+        '',
+        "Script ......... $(Join-Path $script:Root 'rmm\FerToolkit-RMM.ps1')",
+        "Recetas ........ $(Join-Path $script:Root 'rmm\README.md')  (NinjaOne, Tactical RMM, Datto RMM, Intune)",
+        '',
+        'Ejemplo: FerToolkit-RMM.ps1 -Version 1.2.0 -Sha256 <hash> -Preset seguridad -FailOn Alta -CopyTo \\nas\fer'
+    ) | ForEach-Object { Write-Host "   $_" }
+    Write-Host ''
+    if ((Read-FerText '¿Probar ahora el modo desatendido en este equipo (perfil rápido)? (s/N)') -match '^[sSyY]') {
+        Invoke-FerSafe { Invoke-FerRmmAudit -Preset rapida -NoExit | ConvertTo-Json -Depth 4 | Out-Host }
+    }
+    Wait-FerKey
+}
+#endregion
+
 #region ---- herramientas y ayuda ----
 function Show-FerSettingsMenu {
     while ($true) {
@@ -920,8 +1023,14 @@ function Show-FerSettingsMenu {
         Write-FerOption '6' 'Dónde guarda Fer Toolkit cada cosa'
         Write-FerOption '7' 'Clave de VirusTotal' "- $(if ($script:S.VtKey) { 'en memoria; cambiar o quitar' } else { 'sin clave; añadir' })"
         Write-FerOption '8' 'Elegir / cambiar equipo destino' '- IP, puerto WinRM/SSH y credenciales'
+        Write-FerOption '9' 'Marca de los informes' "- $(if ((Get-FerBrand).Empresa) { (Get-FerBrand).Empresa } else { 'logo, colores y datos de tu empresa' })"
+        Write-FerOption '10' 'Conectar con un asistente de IA (MCP)' '- Claude, VS Code...'
+        Write-FerOption '11' 'Modo desatendido para RMM' '- NinjaOne, Tactical, Datto, Intune'
         Write-FerOption '0' 'Volver'
-        switch (Read-FerChoice (Get-FerRange 0 8)) {
+        switch (Read-FerChoice (Get-FerRange 0 11)) {
+            '9' { Show-FerBrandMenu }
+            '10' { Show-FerMcpHelp }
+            '11' { Show-FerRmmHelp }
             '7' { Write-Host ''; [void](Request-FerVtKey); Wait-FerKey }
             '8' { Select-FerTarget }
             '0' { return }
@@ -1002,8 +1111,10 @@ function Start-FerToolkit {
         Write-FerOption '4' 'Informes e historial' '- comparar con auditorías anteriores'
         Write-FerOption '5' 'Herramientas y ayuda'
         Write-FerOption '6' 'Red y dispositivos' '- Nmap (cualquier dispositivo con IP) y tráfico con Wireshark'
+        Write-FerOption '7' 'Microsoft 365 / Entra ID' '- auditoría del inquilino, solo lectura'
         Write-FerOption '0' 'Salir'
-        switch (Read-FerChoice (Get-FerRange 0 6)) {
+        switch (Read-FerChoice (Get-FerRange 0 7)) {
+            '7' { Show-FerM365Menu }
             '6' { Show-FerNetMenu }
             '0' { Save-FerConfig; Write-Host ''; return }
             '1' { Select-FerTarget }

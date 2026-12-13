@@ -59,7 +59,7 @@ try {
         $docs = [Environment]::GetFolderPath('MyDocuments')
         $ModulesPath = @((Join-Path $docs 'WindowsPowerShell\Modules'), (Join-Path $docs 'PowerShell\Modules'))
     }
-    $items = 'FerToolkit.psd1', 'FerToolkit.psm1', 'FerToolkit.cmd', 'README.md', 'uninstall.ps1', 'lib', 'collectors', 'catalog', 'tools\manifest.json'
+    $items = 'FerToolkit.psd1', 'FerToolkit.psm1', 'FerToolkit.cmd', 'README.md', 'uninstall.ps1', 'lib', 'collectors', 'catalog', 'mcp', 'rmm', 'tools\manifest.json'
     foreach ($mp in $ModulesPath) {
         $base = Join-Path $mp 'FerToolkit'
         if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }

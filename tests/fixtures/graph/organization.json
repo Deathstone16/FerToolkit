@@ -1,0 +1,15 @@
+{
+  "value": [
+    {
+      "id": "00000000-0000-0000-0000-00000000aaaa",
+      "displayName": "Ejemplo SL",
+      "onPremisesSyncEnabled": false,
+      "verifiedDomains": [
+        {
+          "name": "ejemplo.onmicrosoft.com",
+          "isDefault": true
+        }
+      ]
+    }
+  ]
+}

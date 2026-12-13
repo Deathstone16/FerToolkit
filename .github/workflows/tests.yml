@@ -1,0 +1,66 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  estaticas-y-unitarias:
+    name: Estáticas y unitarias (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, powershell]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas Static + Unit + MCP
+        shell: ${{ matrix.shell }}
+        run: ./tests/Run-Tests.ps1 -InstallDeps -Tag Static, Unit, MCP -Output Normal
+      - name: Resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-unitarias-${{ matrix.shell }}
+          path: tests/results/*.xml
+          if-no-files-found: ignore
+
+  integracion:
+    name: Integración (auditoría real del runner)
+    runs-on: windows-latest
+    needs: estaticas-y-unitarias
+    steps:
+      - uses: actions/checkout@v4
+      # El runner de GitHub es administrador: también corren las pruebas Admin (CIS completo, secedit, auditpol).
+      - name: Pruebas Integration + Admin + Menu
+        shell: pwsh
+        run: ./tests/Run-Tests.ps1 -InstallDeps -Tag Integration, Admin, Menu -Output Normal
+      - name: Resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-integracion
+          path: tests/results/*.xml
+          if-no-files-found: ignore
+
+  laboratorio-red:
+    name: Laboratorio de red simulado
+    runs-on: windows-latest
+    needs: estaticas-y-unitarias
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dispositivos falsos en 127.0.0.x y análisis con Nmap
+        shell: pwsh
+        run: |
+          choco install nmap --no-progress -y
+          $env:FER_NMAP = 'C:\Program Files (x86)\Nmap\nmap.exe'
+          ./tests/lab/Invoke-NetworkLab.ps1

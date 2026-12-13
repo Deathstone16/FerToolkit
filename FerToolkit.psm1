@@ -26,6 +26,7 @@ $script:TestSessionFactory = $null   # solo para pruebas automáticas: crea la s
 # Registro de recolectores (orden = orden de ejecución). Para añadir uno: crear collectors\<id>.ps1 y registrarlo aquí.
 $script:Collectors = [ordered]@{
     system       = @{ File = 'system.ps1';       Title = 'Sistema y estado general' }
+    inventory    = @{ File = 'inventory.ps1';    Title = 'Inventario y licencias' }
     processes    = @{ File = 'processes.ps1';    Title = 'Procesos en ejecución' }
     persistence  = @{ File = 'persistence.ps1';  Title = 'Persistencia (arranque, tareas, servicios, WMI)' }
     network      = @{ File = 'network.ps1';      Title = 'Red actual' }
@@ -36,18 +37,20 @@ $script:Collectors = [ordered]@{
     security     = @{ File = 'security.ps1';     Title = 'Eventos de seguridad' }
     health       = @{ File = 'health.ps1';       Title = 'Salud del hardware' }
     hardening    = @{ File = 'hardening.ps1';    Title = 'Configuraciones peligrosas' }
+    compliance   = @{ File = 'compliance.ps1';   Title = 'Cumplimiento (línea base CIS)' }
     ad           = @{ File = 'ad.ps1';           Title = 'Active Directory' }
 }
 $script:CollectorOrder = @($script:Collectors.Keys)
 
-foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'virustotal', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'netscan', 'menu') {
+foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'brand', 'quickcheck', 'virustotal', 'vulnintel', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'netscan', 'm365', 'rmm', 'mcp', 'menu') {
     . (Join-Path $PSScriptRoot "lib\$f.ps1")
 }
 
 Set-Alias -Name fer -Value Start-FerToolkit
 Export-ModuleMember -Alias fer -Function @(
     'Start-FerToolkit', 'Invoke-FerAudit', 'Invoke-FerAuditBatch', 'Invoke-FerExec', 'Compare-FerAudit', 'Get-FerHistory',
-    'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools',
-    'Get-FerTweak', 'Get-FerBundle', 'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis',
-    'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools', 'Install-FerNetTools'
+    'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools', 'Get-FerTweak', 'Get-FerBundle',
+    'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis', 'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools',
+    'Install-FerNetTools', 'Invoke-FerQuickCheck', 'Get-FerVulnIntel', 'Set-FerBrand', 'Get-FerBrand', 'Invoke-FerM365Audit',
+    'Connect-FerM365', 'Install-FerM365Tools', 'Invoke-FerRmmAudit', 'Get-FerMcpConfig'
 )

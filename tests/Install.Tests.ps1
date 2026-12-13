@@ -35,7 +35,7 @@ Describe 'Instalador' -Tag Install {
     It 'instala desde un ZIP como el que descarga de GitHub (carpeta fer-toolkit-main dentro)' {
         $stage = Join-Path $script:Env 'zipsrc\fer-toolkit-main'
         New-Item -ItemType Directory $stage -Force | Out-Null
-        foreach ($i in 'FerToolkit.psd1', 'FerToolkit.psm1', 'FerToolkit.cmd', 'README.md', 'install.ps1', 'uninstall.ps1', 'lib', 'collectors', 'catalog', 'tools') { Copy-Item (Join-Path $script:RepoRoot $i) $stage -Recurse -Force }
+        foreach ($i in 'FerToolkit.psd1', 'FerToolkit.psm1', 'FerToolkit.cmd', 'README.md', 'install.ps1', 'uninstall.ps1', 'lib', 'collectors', 'catalog', 'mcp', 'rmm', 'tools') { Copy-Item (Join-Path $script:RepoRoot $i) $stage -Recurse -Force }
         $zip = Join-Path $script:Env 'fer-toolkit-main.zip'
         Compress-Archive -Path (Join-Path $script:Env 'zipsrc\*') -DestinationPath $zip -Force
         $mods2 = @(Join-Path $script:Env 'zipmods')

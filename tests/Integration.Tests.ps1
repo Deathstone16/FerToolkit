@@ -1,7 +1,7 @@
 ﻿# Pruebas de integración: auditorías y ejecuciones REALES contra este mismo equipo (sin conexión remota).
 # Todo se escribe en una carpeta temporal que se borra al final. Solo lectura, salvo el comando "echo" del modo ejecutar.
 BeforeDiscovery {
-    $script:Modules = @('system', 'processes', 'persistence', 'network', 'connectivity', 'downloads', 'drivers', 'vpn', 'security', 'health', 'hardening', 'ad')
+    $script:Modules = @('system', 'processes', 'persistence', 'network', 'connectivity', 'downloads', 'drivers', 'vpn', 'security', 'health', 'hardening', 'ad', 'inventory', 'compliance')
 }
 
 BeforeAll {

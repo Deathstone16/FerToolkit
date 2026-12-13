@@ -1,0 +1,27 @@
+{
+  "value": [
+    {
+      "userPrincipalName": "ana@ejemplo.com",
+      "accountEnabled": true,
+      "userType": "Member",
+      "createdDateTime": "2020-01-01T00:00:00Z",
+      "signInActivity": {
+        "lastSignInDateTime": "2020-02-01T00:00:00Z"
+      },
+      "assignedLicenses": [
+        {
+          "skuId": "x"
+        }
+      ]
+    },
+    {
+      "userPrincipalName": "invitado_ext#EXT#@ejemplo.com",
+      "accountEnabled": true,
+      "userType": "Guest",
+      "createdDateTime": "2020-01-01T00:00:00Z",
+      "signInActivity": null,
+      "assignedLicenses": []
+    }
+  ],
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/users?page=2"
+}

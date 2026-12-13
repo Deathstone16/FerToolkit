@@ -30,7 +30,8 @@ if ($mp) {
 $av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct | Select-Object displayName, productState)
 $threats = @(Get-MpThreatDetection | Select-Object InitialDetectionTime, ThreatID, ProcessName, Resources, ActionSuccess)
 $bl = @(Get-BitLockerVolume -ErrorAction SilentlyContinue 2>$null | Select-Object MountPoint, VolumeStatus, ProtectionStatus, EncryptionMethod)
-$admins = @(Get-LocalGroupMember -Group 'Administrators' | Select-Object Name, ObjectClass, PrincipalSource)
+# Por SID: el nombre del grupo cambia con el idioma de Windows (Administradores, Administrateurs...).
+$admins = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name, ObjectClass, PrincipalSource)
 $users = @(Get-LocalUser | Select-Object Name, Enabled, LastLogon, PasswordLastSet, PasswordRequired)
 $rdpOn = ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').fDenyTSConnections -eq 0)
 $pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or

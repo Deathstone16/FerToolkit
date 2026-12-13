@@ -1,0 +1,40 @@
+{
+  "value": [
+    {
+      "roleTemplateId": "62e90394-69f5-4237-9190-012177145e10",
+      "displayName": "Global Administrator",
+      "members": [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 1",
+          "userPrincipalName": "admin1@ejemplo.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 2",
+          "userPrincipalName": "admin2@ejemplo.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 3",
+          "userPrincipalName": "admin3@ejemplo.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 4",
+          "userPrincipalName": "admin4@ejemplo.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 5",
+          "userPrincipalName": "admin5@ejemplo.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "displayName": "Admin 6",
+          "userPrincipalName": "admin6@ejemplo.com"
+        }
+      ]
+    }
+  ]
+}

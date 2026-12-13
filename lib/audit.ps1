@@ -59,7 +59,7 @@ function Invoke-FerAudit {
         [ValidateSet('Default', 'Basic', 'Negotiate', 'NegotiateWithImplicitCredential', 'Credssp', 'Digest', 'Kerberos')][string]$Authentication,
         [switch]$UseCurrentUser, [switch]$SkipCertCheck,
         [string]$UserName, [string]$KeyFilePath, [ValidateRange(1, 65535)][int]$Port,
-        [ValidateSet('system', 'processes', 'persistence', 'network', 'connectivity', 'downloads', 'drivers', 'vpn', 'security', 'health', 'hardening', 'ad')][string[]]$Modules,
+        [ValidateSet('system', 'processes', 'persistence', 'network', 'connectivity', 'downloads', 'drivers', 'vpn', 'security', 'health', 'hardening', 'ad', 'inventory', 'compliance')][string[]]$Modules,
         [ValidateRange(1, 365)][int]$Days = 14, [ValidateRange(0, 3600)][int]$SampleSeconds = 0, [ValidateRange(1, 60)][int]$SampleIntervalSec = 5, [int]$DownloadsDays = 0,
         [switch]$DefenderScan, [switch]$NoDriverUpdateCheck, [switch]$UseTools, [switch]$Hayabusa, [switch]$Forensic,
         [switch]$VirusTotal, [securestring]$VtKey, [ValidateRange(1, 500)][int]$VtMax = 40,
@@ -78,7 +78,8 @@ function Invoke-FerAudit {
         $hostDir = Get-FerHostDir -HostName $ctx.HostName -Client $Client -ReportsRoot $ReportsRoot
         $outDir = New-FerRunDir -HostDir $hostDir -Kind auditoria -When $started
         $opts = @{ Days = $Days; SampleSeconds = $SampleSeconds; SampleIntervalSec = $SampleIntervalSec; DownloadsDays = $DownloadsDays
-            DefenderScan = [bool]$DefenderScan; DriverUpdateCheck = (-not $NoDriverUpdateCheck) }
+            DefenderScan = [bool]$DefenderScan; DriverUpdateCheck = (-not $NoDriverUpdateCheck)
+            Lifecycle = (Get-FerCatalog lifecycle); Baseline = (Get-FerCatalog baseline) }
 
         # Pasos de la auditoría: cada recolector y cada herramienta opcional es un paso con la misma forma de resultado.
         $steps = New-Object System.Collections.ArrayList
@@ -116,8 +117,9 @@ function Invoke-FerAudit {
 
     $findings = @(Get-FerFindings -Collectors $results)
     $risk = Get-FerRiskScore -Findings $findings
+    $quick = @(Get-FerQuickCheck -Collectors $results)
     $report = [pscustomobject]@{
-        Riesgo = $risk; Hallazgos = $findings
+        Riesgo = $risk; Hallazgos = $findings; QuickCheck = $quick
         Target = $ComputerName; HostName = $ctx.HostName; Domain = $ctx.Domain; Client = $Client; Mode = 'Auditoría (solo lectura)'
         Started = $started.ToString('s'); Finished = (Get-Date).ToString('s'); Modules = @($Modules)
         Operator = "$env:USERDOMAIN\$env:USERNAME@$env:COMPUTERNAME"; Cleanup = $ctx.Cleanup; Collectors = $results; Vt = $vt

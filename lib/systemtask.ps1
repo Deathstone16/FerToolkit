@@ -24,6 +24,9 @@ function Get-FerTaskScriptText {
 $script:SystemTaskBlock = {
     param([string]$Stage, [string]$Text, [string]$Json, [int]$TimeoutSec)
     $ErrorActionPreference = 'Stop'
+    # Sin administrador no se puede crear una tarea como SYSTEM: antes se esperaba hasta agotar el tiempo límite.
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $admin) { throw 'Esta acción se ejecuta como SYSTEM y necesita una sesión de administrador en el equipo (abre PowerShell como administrador o usa una cuenta administradora del destino).' }
     $ps1 = Join-Path $Stage 'task.ps1'
     $done = Join-Path $Stage 'done.txt'
     $out = Join-Path $Stage 'out.txt'
@@ -35,6 +38,7 @@ $script:SystemTaskBlock = {
     $pri = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
     $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds $TimeoutSec) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $name -Action $act -Principal $pri -Settings $set -Force | Out-Null
+    if (-not (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) { throw 'No se pudo crear la tarea temporal como SYSTEM.' }
     try {
         Start-ScheduledTask -TaskName $name
         $sw = [Diagnostics.Stopwatch]::StartNew()

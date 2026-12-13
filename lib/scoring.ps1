@@ -11,16 +11,19 @@ function Get-FerFinding {
     $cat = Get-FerCatalog rules
     $def = $cat.defaults.$Module
     if (-not $def) { $def = $cat.defaults.'*' }
-    $res = [ordered]@{ Gravedad = [string]$def.Severity; Categoria = [string]$def.Category; Modulo = $Module; Hallazgo = $Text; Regla = ''; Ajuste = '' }
+    $res = [ordered]@{ Gravedad = [string]$def.Severity; Categoria = [string]$def.Category; Modulo = $Module; Hallazgo = $Text; Regla = ''; Ajuste = ''; Mitre = '' }
     foreach ($r in @($cat.rules)) {
         if ([regex]::IsMatch($Text, [string]$r.Pattern, 'IgnoreCase')) {
             $res.Gravedad = [string]$r.Severity
             if ($r.Category) { $res.Categoria = [string]$r.Category }
             $res.Regla = [string]$r.Id
             if ($r.Tweak) { $res.Ajuste = [string]$r.Tweak }
+            if ($r.Mitre) { $res.Mitre = [string]$r.Mitre }
             break
         }
     }
+    # Si la regla no indica técnica, se usa la que traiga el propio hallazgo entre corchetes: [T1059.001].
+    if (-not $res.Mitre -and $Text -match '\[(T\d{4}(?:\.\d{3})?)\]') { $res.Mitre = $Matches[1] }
     [pscustomobject]$res
 }
 
@@ -47,7 +50,10 @@ function Get-FerRiskScore {
         [pscustomobject]@{ Categoria = $k; Riesgo = $s; Nivel = (Get-FerRiskLevel $s); Criticos = $cats[$k].Criticos; Altos = $cats[$k].Altos; Hallazgos = $cats[$k].Total }
     }
     $rows = @($rows | Sort-Object Riesgo -Descending)
-    $global = if ($rows.Count) { $rows[0].Riesgo } else { 0 }
+    # Las categorías de «outsideGlobal» (p. ej. Cumplimiento) se muestran pero no cuentan en el riesgo global.
+    $outside = @((Get-FerCatalog rules).outsideGlobal)
+    $counted = @($rows | Where-Object { $_.Categoria -notin $outside })
+    $global = if ($counted.Count) { $counted[0].Riesgo } else { 0 }
     [pscustomobject]@{
         Global = $global; Nivel = (Get-FerRiskLevel $global)
         Criticos = @($Findings | Where-Object Gravedad -eq 'Crítica').Count; Altos = @($Findings | Where-Object Gravedad -eq 'Alta').Count
@@ -69,19 +75,27 @@ function ConvertTo-FerRiskHtml {
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append("<div class='card'><h2>Riesgo</h2><div style='display:flex;gap:18px;flex-wrap:wrap;align-items:center'>")
     [void]$sb.Append("<div style='font-size:40px;font-weight:700;color:$($color[$Risk.Nivel])'>$($Risk.Global)<span style='font-size:16px'>/100</span></div>")
-    [void]$sb.Append("<div><b style='color:$($color[$Risk.Nivel])'>$(Get-FerEnc $Risk.Nivel)</b><br><span class='muted'>$($Risk.Criticos) críticos · $($Risk.Altos) altos · 0 = sin riesgo. El global es la peor categoría.</span></div></div><table><tr><th>Categoría</th><th>Riesgo</th><th>Nivel</th><th>Críticos</th><th>Altos</th><th>Hallazgos</th></tr>")
+    [void]$sb.Append("<div><b style='color:$($color[$Risk.Nivel])'>$(Get-FerEnc $Risk.Nivel)</b><br><span class='muted'>$($Risk.Criticos) críticos · $($Risk.Altos) altos · 0 = sin riesgo. El global es la peor categoría (el cumplimiento CIS se muestra aparte y no cuenta).</span></div></div><table><tr><th>Categoría</th><th>Riesgo</th><th>Nivel</th><th>Críticos</th><th>Altos</th><th>Hallazgos</th></tr>")
     foreach ($c in @($Risk.Categorias)) {
         $bar = "<div style='background:#eef2f6;border-radius:4px;width:160px'><div style='background:$($color[$c.Nivel]);height:8px;border-radius:4px;width:$([int](1.6 * $c.Riesgo))px'></div></div>"
         [void]$sb.Append("<tr><td>$(Get-FerEnc $c.Categoria)</td><td>$($c.Riesgo) $bar</td><td>$(Get-FerEnc $c.Nivel)</td><td>$($c.Criticos)</td><td>$($c.Altos)</td><td>$($c.Hallazgos)</td></tr>")
     }
     [void]$sb.AppendLine('</table></div>')
     if (@($Findings).Count) {
-        [void]$sb.Append("<div class='card'><h2>Hallazgos ($(@($Findings).Count))</h2><p class='muted'>Ordenados de más a menos grave. Un hallazgo es <i>a revisar</i>, no un veredicto. «Remedio» indica el ajuste de Fer Toolkit que lo corrige (Ejecutar → Ajustes del sistema).</p><table><tr><th>Gravedad</th><th>Categoría</th><th>Módulo</th><th>Hallazgo</th><th>Remedio</th></tr>")
+        [void]$sb.Append("<div class='card'><h2>Hallazgos ($(@($Findings).Count))</h2><p class='muted'>Ordenados de más a menos grave. Un hallazgo es <i>a revisar</i>, no un veredicto. «Remedio» indica el ajuste de Fer Toolkit que lo corrige (Ejecutar → Ajustes del sistema).</p><table><tr><th>Gravedad</th><th>Categoría</th><th>Módulo</th><th>Hallazgo</th><th>MITRE ATT&amp;CK</th><th>Remedio</th></tr>")
         foreach ($f in $Findings) {
             $fix = if ($f.Ajuste) { "$(Get-FerEnc $f.Ajuste)<br><span class='muted'>$(Get-FerEnc $tweaks[$f.Ajuste])</span>" } else { '' }
-            [void]$sb.Append("<tr><td style='color:$($sev[$f.Gravedad]);font-weight:600'>$(Get-FerEnc $f.Gravedad)</td><td>$(Get-FerEnc $f.Categoria)</td><td>$(Get-FerEnc $f.Modulo)</td><td class='flag'>$(Get-FerEnc $f.Hallazgo)</td><td>$fix</td></tr>")
+            [void]$sb.Append("<tr><td style='color:$($sev[$f.Gravedad]);font-weight:600'>$(Get-FerEnc $f.Gravedad)</td><td>$(Get-FerEnc $f.Categoria)</td><td>$(Get-FerEnc $f.Modulo)</td><td class='flag'>$(Get-FerEnc $f.Hallazgo)</td><td>$(ConvertTo-FerMitreLink $f.Mitre)</td><td>$fix</td></tr>")
         }
         [void]$sb.AppendLine('</table></div>')
     }
     $sb.ToString()
+}
+
+function ConvertTo-FerMitreLink {
+    # Enlace a la técnica de MITRE ATT&CK (T1557.001 -> https://attack.mitre.org/techniques/T1557/001/).
+    param([string]$Id)
+    if ($Id -notmatch '^T(\d{4})(?:\.(\d{3}))?$') { return '' }
+    $url = if ($Matches[2]) { "https://attack.mitre.org/techniques/T$($Matches[1])/$($Matches[2])/" } else { "https://attack.mitre.org/techniques/T$($Matches[1])/" }
+    "<a href='$url' rel='noopener noreferrer'>$Id</a>"
 }

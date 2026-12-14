@@ -12,7 +12,8 @@
         'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools', 'Get-FerTweak', 'Get-FerBundle',
         'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis', 'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools',
         'Install-FerNetTools', 'Invoke-FerQuickCheck', 'Get-FerVulnIntel', 'Set-FerBrand', 'Get-FerBrand', 'Invoke-FerM365Audit',
-        'Connect-FerM365', 'Install-FerM365Tools', 'Invoke-FerRmmAudit', 'Get-FerMcpConfig')
+        'Connect-FerM365', 'Install-FerM365Tools', 'Invoke-FerRmmAudit', 'Get-FerMcpConfig', 'Invoke-FerNetMap', 'Get-FerNetConfig',
+        'Invoke-FerNetDiag')
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @('fer')

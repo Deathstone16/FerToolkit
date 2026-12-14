@@ -99,6 +99,10 @@
     "m365": {
       "Severity": "Media",
       "Category": "Cuentas"
+    },
+    "mapa": {
+      "Severity": "Info",
+      "Category": "Red"
     }
   },
   "rules": [
@@ -479,6 +483,49 @@
       "Pattern": "^Tráfico: .*retransmisiones TCP",
       "Severity": "Media",
       "Category": "Rendimiento"
+    },
+    {
+      "Id": "MAPA-WIFI-INSEGURA",
+      "Pattern": "^Mapa de red: .*(Wi-Fi abierta o WEP)",
+      "Severity": "Alta",
+      "Category": "Red",
+      "Mitre": "T1557"
+    },
+    {
+      "Id": "MAPA-TELNET",
+      "Pattern": "^Mapa de red: Telnet",
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    {
+      "Id": "MAPA-APIPA",
+      "Pattern": "^Mapa de red: .*169\\.254",
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    {
+      "Id": "MAPA-PUERTA",
+      "Pattern": "^Mapa de red: la puerta de enlace .* no responde",
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    {
+      "Id": "MAPA-SIN-INTERNET",
+      "Pattern": "^Mapa de red: no se llega a",
+      "Severity": "Media",
+      "Category": "Red"
+    },
+    {
+      "Id": "MAPA-DOBLE-NAT",
+      "Pattern": "^Mapa de red: posible doble NAT",
+      "Severity": "Baja",
+      "Category": "Red"
+    },
+    {
+      "Id": "MAPA-CGNAT",
+      "Pattern": "^Mapa de red: el operador usa CGNAT",
+      "Severity": "Info",
+      "Category": "Red"
     },
     {
       "Id": "VT-DETECTADO",

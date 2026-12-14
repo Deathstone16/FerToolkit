@@ -803,7 +803,7 @@ function Show-FerNetResult {
     if (-not $R) { Wait-FerKey; return }
     Write-Host ''
     if ($R.Error) { Write-Host "   Atención: $($R.Error)" -ForegroundColor Yellow }
-    if ($null -ne $R.PSObject.Properties['Dispositivos'] -and $R.Dispositivos -ne $null) { Write-Host "   Dispositivos que responden: $($R.Dispositivos)  ·  Puertos abiertos: $($R.PuertosAbiertos)" -ForegroundColor Cyan }
+    if ($null -ne $R.PSObject.Properties['Dispositivos'] -and $R.Dispositivos -ne $null) { Write-Host "   Dispositivos: $($R.Dispositivos)$(if ($R.PSObject.Properties['PuertosAbiertos']) { "  ·  Puertos abiertos: $($R.PuertosAbiertos)" })" -ForegroundColor Cyan }
     Write-Host "   Hallazgos a revisar: $($R.Hallazgos)" -ForegroundColor $(if ($R.Hallazgos) { 'Yellow' } else { 'Green' })
     $rc = @{ 'Alto' = 'Red'; 'Medio' = 'Yellow'; 'Bajo' = 'Green'; 'Sin riesgo' = 'Green' }[[string]$R.NivelRiesgo]
     if ($rc) { Write-Host "   Riesgo: $($R.Riesgo)/100 ($($R.NivelRiesgo))" -ForegroundColor $rc }
@@ -887,28 +887,142 @@ function Start-FerTrafficFileRun {
     Show-FerNetResult $r 'esta captura'
 }
 
+function Get-FerNetFrom {
+    # Equipo desde el que se hacen el mapa y los diagnósticos: el destino elegido (si es uno) o este equipo.
+    $s = $script:S
+    if ($s.Target -and @($s.Targets).Count -le 1 -and -not (Test-FerIsLocal $s.Target)) { return $s.Target }
+    'localhost'
+}
+
+function Get-FerNetFromSplat {
+    $from = Get-FerNetFrom
+    $p = @{ ComputerName = $from }
+    if ($from -ne 'localhost') { $c = Get-FerConnSplat; $c.Remove('Client'); $p += $c }
+    $p
+}
+
+function Show-FerNetConfigRun {
+    $p = Get-FerNetFromSplat
+    Write-Host "`n   Leyendo la configuración de red de $(if ($p.ComputerName -eq 'localhost') { 'este equipo' } else { $p.ComputerName })...`n" -ForegroundColor Gray
+    Invoke-FerSafe {
+        foreach ($i in @(Get-FerNetConfig @p)) {
+            Write-Host "   $(if ($i.Principal) { '[PRINCIPAL] ' })$($i.Nombre) - $($i.Tipo) - $($i.Adaptador)" -ForegroundColor $(if ($i.Principal) { 'Cyan' } else { 'White' })
+            $rows = [ordered]@{ 'IP' = $i.IPv4; 'IPv6' = $i.IPv6; 'Puerta de enlace' = $i.PuertaEnlace; 'DNS' = $i.DNS; 'DHCP' = $(if ($null -ne $i.DHCP) { Show-FerYesNo $i.DHCP }); 'MAC' = $i.MAC; 'Velocidad' = $i.Velocidad
+                'Wi-Fi' = $(if ($i.SSID) { "'$($i.SSID)'  señal $($i.SenalPct)%  $($i.SeguridadWiFi)  $($i.Radio)  canal $($i.Canal)  BSSID $($i.BSSID)" }) }
+            foreach ($k in $rows.Keys) { if ($rows[$k]) { Write-Host ("     {0,-17} {1}" -f $k, $rows[$k]) } }
+            Write-Host ''
+        }
+    }
+    Wait-FerKey
+}
+
+function Start-FerNetMapRun {
+    $s = $script:S
+    $p = Get-FerNetFromSplat
+    $from = if ($p.ComputerName -eq 'localhost') { 'este equipo' } else { $p.ComputerName }
+    Write-Host ''
+    $sub = Read-FerText "Red a recorrer (Enter = la red de $from; o p. ej. 192.168.10.0/24)"
+    if ($sub) { if ($sub -notmatch '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$') { Write-Host '   Formato no válido (usa 192.168.1.0/24).' -ForegroundColor Yellow; Wait-FerKey; return }; $p.Subnet = $sub }
+    if ($s.Client) { $p.Client = $s.Client }
+    if ($s.ForAI) { $p.ForAI = $true }
+    Write-Host "`n   Buscando dispositivos desde $from (ping, ARP, nombres, puertos habituales) y trazando la ruta a Internet. Suele tardar menos de un minuto.`n" -ForegroundColor Gray
+    $script:__r = $null
+    Invoke-FerSafe { $script:__r = Invoke-FerNetMap @p }
+    $r = $script:__r; $script:__r = $null
+    if (-not $r) { Wait-FerKey; return }
+    Write-Host "   Red $($r.Red)  ·  IP del equipo $($r.IP)  ·  Puerta de enlace $($r.PuertaEnlace)" -ForegroundColor Cyan
+    Write-Host ''
+    $r.Lista | Format-Table @{ n = 'IP'; e = { $_.IP } }, @{ n = 'Nombre'; e = { ($_.Nombre -split '\.')[0] } }, @{ n = 'MAC'; e = { $_.MAC } }, @{ n = 'Fabricante'; e = { $_.Fabricante } }, @{ n = 'Tipo'; e = { $_.Tipo } }, @{ n = 'Puertos'; e = { $_.PuertosAbiertos } } -AutoSize | Out-String -Width 220 | Write-Host
+    Write-Host "   Topología: $($r.Topologia)" -ForegroundColor Gray
+    if (Read-FerYesNo '¿Abrir la topología?') { Start-Process $r.Topologia }
+    Show-FerNetResult $r 'esta red'
+}
+
+function Start-FerNetDiagRun {
+    param([ValidateSet('Ping', 'Traza', 'Puerto', 'DNS', 'Ruta', 'Conexiones')][string]$Tool)
+    $p = Get-FerNetFromSplat
+    $p.Tool = $Tool
+    $from = if ($p.ComputerName -eq 'localhost') { 'este equipo' } else { $p.ComputerName }
+    Write-Host ''
+    if ($Tool -notin 'Ruta', 'Conexiones') {
+        $def = if ($Tool -eq 'DNS') { 'google.com' } elseif ($Tool -eq 'Puerto') { '' } else { '1.1.1.1' }
+        $d = Read-FerText "Destino (IP o nombre)$(if ($def) { " (Enter = $def)" })"
+        if (-not $d) { $d = $def }
+        if (-not $d) { return }
+        if ($d -notmatch '^[A-Za-z0-9\.\-:_]+$') { Write-Host '   Destino no válido.' -ForegroundColor Yellow; Wait-FerKey; return }
+        $p.Destination = $d
+    }
+    switch ($Tool) {
+        'Ping' { $c = Read-FerText 'Número de pings (Enter = 10)'; if ($c -match '^\d+$' -and [int]$c -ge 1 -and [int]$c -le 500) { $p.Count = [int]$c } }
+        'Puerto' { $c = Read-FerText 'Puertos separados por coma (Enter = 80,443)'; if ($c) { $pp = @($c -split '[,;\s]+' | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le 65535 } | ForEach-Object { [int]$_ }); if ($pp) { $p.Ports = $pp } } }
+        'DNS' {
+            $t = Read-FerText 'Tipo de registro: A, AAAA, MX, TXT, CNAME, NS, SOA, SRV (Enter = A)'; if ($t -and $t.ToUpper() -in 'A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'SOA', 'PTR', 'SRV') { $p.DnsType = $t.ToUpper() }
+            $sv = Read-FerText 'Servidor DNS a preguntar (Enter = el del equipo; p. ej. 1.1.1.1 para comparar)'; if ($sv -match '^[A-Za-z0-9\.\-:]+$') { $p.DnsServer = $sv }
+        }
+    }
+    Write-Host "`n   $Tool desde $from$(if ($p.Destination) { " hacia $($p.Destination)" })...$(if ($Tool -eq 'Traza') { ' (puede tardar hasta un minuto)' })`n" -ForegroundColor Gray
+    Invoke-FerSafe {
+        $r = Invoke-FerNetDiag @p
+        switch ($Tool) {
+            'Ping' {
+                $r.Respuestas | Format-Table N, Estado, Ms, TTL -AutoSize | Out-String | Write-Host
+                $col = if ($r.PerdidaPct -ge 20) { 'Red' } elseif ($r.PerdidaPct -gt 0 -or $r.JitterMs -gt 30) { 'Yellow' } else { 'Green' }
+                Write-Host "   $($r.Destino) ($($r.IP)): $($r.Recibidos)/$($r.Enviados) respuestas, pérdida $($r.PerdidaPct)%  ·  mín/media/máx $($r.MinMs)/$($r.MediaMs)/$($r.MaxMs) ms  ·  jitter $($r.JitterMs) ms" -ForegroundColor $col
+            }
+            'Traza' {
+                $r.Saltos | Format-Table Salto, @{ n = 'IP'; e = { if ($_.IP) { $_.IP } else { '*' } } }, Nombre, @{ n = 'ms'; e = { $_.Ms } }, Min, Max, @{ n = 'Red'; e = { if (-not $_.IP) { '' } elseif ($_.CGNAT) { 'CGNAT' } elseif ($_.Privada) { 'privada' } else { 'pública' } } } -AutoSize | Out-String -Width 200 | Write-Host
+                Write-Host "   $(if ($r.Alcanzado) { "Se llegó a $($r.Destino) ($($r.IP)) en $(@($r.Saltos).Count) saltos." } else { "No se llegó a $($r.Destino); la ruta se corta tras el último salto que responde." })" -ForegroundColor $(if ($r.Alcanzado) { 'Green' } else { 'Yellow' })
+            }
+            'Puerto' { $r | Format-Table Destino, IP, Puerto, Estado, Ms -AutoSize | Out-String -Width 200 | Write-Host }
+            'DNS' { $r | Format-Table Nombre, Tipo, Dato, TTL, Servidor, Ms -AutoSize | Out-String -Width 220 | Write-Host }
+            'Ruta' { $r | Format-Table -AutoSize | Out-String -Width 200 | Write-Host }
+            'Conexiones' { $r | Format-Table -AutoSize | Out-String -Width 200 | Write-Host }
+        }
+    }
+    Wait-FerKey
+}
+
 function Show-FerNetMenu {
     while ($true) {
-        Show-FerScreen 'Red y dispositivos (Nmap y Wireshark)'
+        Show-FerScreen 'Red y dispositivos'
+        $from = Get-FerNetFrom
+        Write-Host "   Mapa y diagnóstico desde: $(if ($from -eq 'localhost') { "este equipo ($env:COMPUTERNAME)" } else { "$from (equipo destino)" })  ·  para otro, menú principal 1" -ForegroundColor Cyan
         $t = Get-FerNetTools
         Write-Host "   Nmap: $(if ($t.Nmap) { "sí $($t.NmapVersion)" } else { 'NO instalado' })  ·  Wireshark: $(if ($t.Tshark) { "sí $($t.WiresharkVersion)" } else { 'NO instalado' })  ·  Npcap: $(Show-FerYesNo $t.Npcap)  ·  Administrador: $(Show-FerYesNo $t.Administrador)" -ForegroundColor DarkGray
         if (-not $t.Administrador) { Write-Host '   Sin administrador Nmap no detecta sistema operativo, MAC ni UDP, y pktmon no captura. Para todo: PowerShell como administrador.' -ForegroundColor DarkGray }
         Write-Host ''
-        Write-FerOption '1' 'Analizar un dispositivo o una red con Nmap' '- cualquier cosa con IP: PC, impresora, router, cámara, NAS, IoT'
-        Write-FerOption '2' 'Descubrir los dispositivos de una red' '- quién hay conectado, MAC y fabricante'
-        Write-FerOption '3' 'Capturar el tráfico de este equipo y analizarlo' '- Wireshark (dumpcap) o pktmon'
-        Write-FerOption '4' 'Capturar el tráfico del equipo destino y analizarlo' '- pktmon por WinRM, como administrador'
-        Write-FerOption '5' 'Analizar un archivo de captura' '- .pcap / .pcapng de Wireshark, pktmon, tcpdump, router'
-        Write-FerOption '6' 'Instalar Nmap y Wireshark' '- con winget'
+        Write-Host '   La red del equipo' -ForegroundColor DarkCyan
+        Write-FerOption '1' 'Ver IP, puerta de enlace, DNS y Wi-Fi' '- de cada adaptador'
+        Write-FerOption '2' 'Listar todos los dispositivos de la red y dibujar la topología' '- IP, nombre, MAC, fabricante, tipo; ruta hasta Internet'
+        Write-Host '   Diagnóstico (desde ese equipo)' -ForegroundColor DarkCyan
+        Write-FerOption '3' 'Ping' '- pérdida, latencia y jitter'
+        Write-FerOption '4' 'Traza (tracert)' '- por qué routers pasa y dónde se corta'
+        Write-FerOption '5' 'Probar puertos TCP' '- abierto, cerrado o filtrado'
+        Write-FerOption '6' 'Consultar DNS' '- A, MX, TXT...; comparar con otro servidor'
+        Write-FerOption '7' 'Tabla de rutas y conexiones abiertas'
+        Write-Host '   Análisis avanzado (Nmap y Wireshark)' -ForegroundColor DarkCyan
+        Write-FerOption '8' 'Analizar un dispositivo o una red con Nmap' '- puertos, servicios, versiones y vulnerabilidades'
+        Write-FerOption '9' 'Descubrir los dispositivos de una red con Nmap' '- desde ESTE equipo; detecta sistema operativo'
+        Write-FerOption '10' 'Capturar el tráfico de este equipo y analizarlo' '- Wireshark (dumpcap) o pktmon'
+        Write-FerOption '11' 'Capturar el tráfico del equipo destino y analizarlo' '- pktmon por WinRM, como administrador'
+        Write-FerOption '12' 'Analizar un archivo de captura' '- .pcap / .pcapng de Wireshark, pktmon, tcpdump, router'
+        Write-FerOption '13' 'Instalar Nmap y Wireshark' '- con winget'
         Write-FerOption '0' 'Volver'
-        switch (Read-FerChoice (Get-FerRange 0 6)) {
+        switch (Read-FerChoice (Get-FerRange 0 13)) {
             '0' { return }
-            '1' { Start-FerNetScanRun }
-            '2' { Start-FerNetScanRun -Discover }
-            '3' { Start-FerTrafficRun -Local }
-            '4' { Start-FerTrafficRun }
-            '5' { Start-FerTrafficFileRun }
-            '6' { Write-Host ''; Invoke-FerSafe { Install-FerNetTools | Format-List | Out-Host }; Wait-FerKey }
+            '1' { Show-FerNetConfigRun }
+            '2' { Start-FerNetMapRun }
+            '3' { Start-FerNetDiagRun Ping }
+            '4' { Start-FerNetDiagRun Traza }
+            '5' { Start-FerNetDiagRun Puerto }
+            '6' { Start-FerNetDiagRun DNS }
+            '7' { Start-FerNetDiagRun Ruta; Start-FerNetDiagRun Conexiones }
+            '8' { Start-FerNetScanRun }
+            '9' { Start-FerNetScanRun -Discover }
+            '10' { Start-FerTrafficRun -Local }
+            '11' { Start-FerTrafficRun }
+            '12' { Start-FerTrafficFileRun }
+            '13' { Write-Host ''; Invoke-FerSafe { Install-FerNetTools | Format-List | Out-Host }; Wait-FerKey }
         }
     }
 }
@@ -1111,7 +1225,7 @@ function Start-FerToolkit {
         Write-FerOption '3' 'Ejecutar' '- scripts, instalar, actualizar, reparar, deshacer'
         Write-FerOption '4' 'Informes e historial' '- comparar con auditorías anteriores'
         Write-FerOption '5' 'Herramientas y ayuda'
-        Write-FerOption '6' 'Red y dispositivos' '- Nmap (cualquier dispositivo con IP) y tráfico con Wireshark'
+        Write-FerOption '6' 'Red y dispositivos' '- IP, dispositivos de la red, topología, ping, traza, puertos, DNS, Nmap y Wireshark'
         Write-FerOption '7' 'Microsoft 365 / Entra ID' '- auditoría del inquilino, solo lectura'
         Write-FerOption '0' 'Salir'
         switch (Read-FerChoice (Get-FerRange 0 7)) {

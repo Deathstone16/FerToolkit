@@ -100,7 +100,7 @@ fer
 | **2 Auditoría** | Completa, rápida, conectividad en el tiempo, descargas y virus (VirusTotal), drivers, VPN, persistencia y eventos, **salud del hardware**, **configuraciones peligrosas**, **Active Directory**, **reglas Sigma (Hayabusa)**, **recolección forense**, personalizada. Con varios equipos se auditan en paralelo. |
 | **3 Ejecutar** | Tus scripts, script por ruta, instalador `.msi/.exe`, **winget** (buscar / instalar / actualizar todo), **Windows Update** (buscar / instalar / drivers), **paquetes PSADT**, **recetas de reparación**, comando suelto y **Deshacer** (volver a un punto de restauración). |
 | **4 Informes** | Últimos informes, historial del equipo, comparar las dos últimas auditorías o dos a elegir. |
-| **6 Red y dispositivos** | Nmap sobre cualquier dispositivo con IP o una red entera, y captura y análisis de tráfico con Wireshark. Ver [Red y dispositivos](#red-y-dispositivos-nmap-y-wireshark). |
+| **6 Red y dispositivos** | IP y Wi-Fi del equipo, **todos los dispositivos de su red** y la **topología** hasta Internet; ping, traza, puertos y DNS desde ese equipo; Nmap y Wireshark. Ver [Red y dispositivos](#red-y-dispositivos). |
 | **5 Herramientas** | Descargar Autoruns/Hayabusa, comprobar puertos (si no hay equipo, lo pide), carpeta de scripts, cambiar la carpeta de informes, cómo preparar WinRM, dónde se guarda cada cosa, clave de VirusTotal y **elegir / cambiar equipo destino**. |
 
 **IP y puerto:** al elegir un equipo, Fer Toolkit muestra su IP y pregunta el puerto; con Enter se usa el estándar (5985 WinRM, 5986 HTTPS, 22 SSH). También se puede escribir directamente `192.168.1.10:8585`. La cabecera de cada pantalla muestra siempre a qué IP, por qué tipo de conexión y por qué puerto se conecta. El puerto se recuerda en los equipos recientes. En la línea de comandos: `-Port`, por ejemplo `Invoke-FerAudit 192.168.1.10 -Port 8585` o `Test-FerTarget 192.168.1.10 -Port 8585`.
@@ -220,18 +220,44 @@ param([Parameter(Mandatory)][string]$Version, [string]$Modo = 'rapido')
 
 ---
 
-## Red y dispositivos (Nmap y Wireshark)
+## Red y dispositivos
 
-Menú principal → **6**. No se limita a PCs: analiza **cualquier dispositivo con IP** (servidores, impresoras, routers, switches, cámaras y grabadores, NAS, centralitas, IoT, equipos industriales) o una red entera, y el tráfico que circula.
+Menú principal → **6**. Las opciones 1 a 7 trabajan **desde el equipo elegido** (el destino del menú principal, o este equipo si no hay ninguno): así se ve la red del cliente aunque tú estés en otra. No necesitan Nmap ni Wireshark y son de solo lectura.
 
 | Opción | Qué hace |
 |---|---|
-| **1 Analizar con Nmap** | Dispositivos, puertos y servicios con su versión, sistema operativo, **tipo de dispositivo**, certificados, cifrados TLS, SMB, SNMP, UPnP, RDP y más. Perfiles: *rápido* (1000 puertos), *completo* (los 65535 TCP más UDP de gestión e IoT) y *vulnerabilidades* (CVE conocidas). |
-| **2 Descubrir dispositivos** | Quién hay conectado en la red, con MAC y fabricante. Propone la red de tu equipo. |
-| **3 Capturar el tráfico de este equipo** | Con Wireshark (dumpcap) o, sin Wireshark, con pktmon de Windows. Puedes filtrar una IP (por ejemplo, una impresora o una cámara). |
-| **4 Capturar el tráfico del equipo destino** | pktmon en el equipo remoto por WinRM. Trae la captura y la borra del destino. |
-| **5 Analizar un archivo de captura** | `.pcap` / `.pcapng` de Wireshark, pktmon, tcpdump, un router o un firewall. |
-| **6 Instalar Nmap y Wireshark** | Con winget. |
+| **1 Ver IP, puerta de enlace, DNS y Wi-Fi** | De cada adaptador: IP y máscara, IPv6, puerta de enlace, DNS, DHCP, MAC, velocidad y, en Wi-Fi, red, señal, seguridad, banda y canal. |
+| **2 Listar los dispositivos y dibujar la topología** | Recorre la red del equipo: ping a todas las direcciones en paralelo y la tabla ARP, que encuentra también los equipos que no responden al ping (Windows con firewall, móviles). De cada dispositivo muestra la IP, el nombre, la MAC, el fabricante y el **tipo probable** (router, impresora, NAS, cámara, PC Windows, iPhone, móvil con MAC privada, IoT...), deducido de unos pocos puertos habituales. Después traza la ruta hasta Internet y dibuja la **topología**: equipo → red local → router → routers intermedios (avisa de **doble NAT**) → red del operador / **CGNAT** → proveedor → Internet. El informe lleva la lista en CSV, el dibujo (`topologia.html`) y se compara con el mapa anterior, así ves los **dispositivos nuevos**. Para ver el fabricante hace falta Nmap instalado (se usa su lista de fabricantes). |
+| **3 Ping** | Pérdida, latencia mínima / media / máxima y jitter. |
+| **4 Traza** | Como `tracert`: cada router con su nombre y su latencia, si es red privada, del operador (CGNAT) o pública, y dónde se corta. |
+| **5 Probar puertos TCP** | Abierto, cerrado (el equipo responde y lo rechaza) o sin respuesta (firewall o apagado). |
+| **6 Consultar DNS** | A, AAAA, MX, TXT, CNAME, NS, SOA, SRV; con otro servidor para comparar (p. ej. 1.1.1.1). |
+| **7 Rutas y conexiones** | Tabla de rutas y conexiones TCP abiertas con su proceso. |
+
+Lo que no se puede ver así: switches y puntos de acceso que no tienen IP propia, o que no responden. En el dibujo, todo lo de la red local cuelga del router.
+
+```powershell
+Get-FerNetConfig PC-RECEPCION -UseCurrentUser | Format-List
+Invoke-FerNetMap PC-RECEPCION -UseCurrentUser -Client 'Gestoría López'
+Invoke-FerNetMap -Subnet 192.168.10.0/24 -NoPortProbe
+Invoke-FerNetDiag -Tool Ping -Destination 8.8.8.8 -Count 20
+Invoke-FerNetDiag PC-RECEPCION -Tool Traza -Destination www.google.com -UseCurrentUser
+Invoke-FerNetDiag -Tool Puerto -Destination 192.168.1.20 -Ports 445, 3389, 9100
+Invoke-FerNetDiag -Tool DNS -Destination cliente.com -DnsType MX -DnsServer 1.1.1.1
+```
+
+### Análisis avanzado (Nmap y Wireshark)
+
+No se limita a PCs: analiza **cualquier dispositivo con IP** (servidores, impresoras, routers, switches, cámaras y grabadores, NAS, centralitas, IoT, equipos industriales) o una red entera, y el tráfico que circula. Estas opciones se ejecutan desde **este** equipo.
+
+| Opción | Qué hace |
+|---|---|
+| **8 Analizar con Nmap** | Dispositivos, puertos y servicios con su versión, sistema operativo, **tipo de dispositivo**, certificados, cifrados TLS, SMB, SNMP, UPnP, RDP y más. Perfiles: *rápido* (1000 puertos), *completo* (los 65535 TCP más UDP de gestión e IoT) y *vulnerabilidades* (CVE conocidas). |
+| **9 Descubrir dispositivos con Nmap** | Quién hay conectado en la red, con MAC, fabricante y sistema operativo. Propone la red de tu equipo. |
+| **10 Capturar el tráfico de este equipo** | Con Wireshark (dumpcap) o, sin Wireshark, con pktmon de Windows. Puedes filtrar una IP (por ejemplo, una impresora o una cámara). |
+| **11 Capturar el tráfico del equipo destino** | pktmon en el equipo remoto por WinRM. Trae la captura y la borra del destino. |
+| **12 Analizar un archivo de captura** | `.pcap` / `.pcapng` de Wireshark, pktmon, tcpdump, un router o un firewall. |
+| **13 Instalar Nmap y Wireshark** | Con winget. |
 
 El análisis de tráfico (con tshark de Wireshark) muestra:
 
@@ -344,13 +370,13 @@ Get-FerMcpConfig -Client VSCode          # JSON para .vscode\mcp.json
 
 O desde *Herramientas y ayuda → 10*, que además lo copia al portapapeles.
 
-Ofrece **todas las funciones** de Fer Toolkit (40 herramientas):
+Ofrece **todas las funciones** de Fer Toolkit (43 herramientas):
 
 | Tipo | Herramientas |
 |---|---|
 | Consulta | `fer_estado`, `fer_catalogo` (recetas, ajustes, paquetes, scripts, módulos), `fer_comprobar_destino`, `fer_equipos_ad` |
 | Auditoría (solo lectura) | `fer_auditar` (todos los módulos, Hayabusa, Autoruns, forense, VirusTotal), `fer_auditar_lote`, `fer_rarezas`, `fer_comprobacion_rapida`, `fer_auditoria_desatendida` |
-| Red | `fer_analizar_red`, `fer_capturar_trafico`, `fer_analizar_captura`, `fer_vulnerabilidades` |
+| Red | `fer_red_configuracion`, `fer_mapa_red` (dispositivos y topología), `fer_diagnostico_red` (ping, traza, puertos, DNS, rutas, conexiones), `fer_analizar_red`, `fer_capturar_trafico`, `fer_analizar_captura`, `fer_vulnerabilidades` |
 | Microsoft 365 | `fer_m365_auditar`, `fer_m365_desconectar` |
 | Informes | `fer_historial`, `fer_leer_informe`, `fer_comparar`, `fer_marca_ver` |
 | Consultas en el equipo | `fer_programas_buscar`, `fer_windows_update_buscar`, `fer_windows_update_historial`, `fer_puntos_restauracion` |

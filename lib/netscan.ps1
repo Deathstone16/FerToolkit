@@ -574,7 +574,7 @@ function Invoke-FerTrafficAnalysis {
 function Write-FerNetReport {
     # Riesgo, informes, comparación con el anterior del mismo tipo e historial: igual que una auditoría.
     param([string]$Kind, [string]$HostDir, [string]$OutDir, [string]$Label, [string]$Title, [object[]]$Collectors, [string]$Client,
-        [string]$Detail, [datetime]$Started, [switch]$ForAI, [switch]$NoCompare, [string]$Cleanup = '')
+        [string]$Detail, [datetime]$Started, [switch]$ForAI, [switch]$NoCompare, [string]$Cleanup = '', [string]$ExtraHtml)
     $findings = @(Get-FerFindings -Collectors $Collectors)
     $risk = Get-FerRiskScore -Findings $findings
     $report = [pscustomobject]@{
@@ -584,6 +584,13 @@ function Write-FerNetReport {
         Operator = "$env:USERDOMAIN\$env:USERNAME@$env:COMPUTERNAME"; Cleanup = $Cleanup; Collectors = $Collectors; Vt = @()
     }
     Write-FerReports -R $report -OutDir $OutDir -ForAI:$ForAI
+    if ($ExtraHtml) {
+        # Contenido propio del informe (p. ej. la topología) justo antes del recuadro de cambios.
+        $html = Join-Path $OutDir 'informe.html'
+        $t = [IO.File]::ReadAllText($html)
+        [IO.File]::WriteAllText($html, $t.Replace('<!--FER-CAMBIOS-->', "$ExtraHtml<!--FER-CAMBIOS-->"), (New-Object System.Text.UTF8Encoding $true))
+        Write-FerChecksums -OutDir $OutDir
+    }
     $total = 0; foreach ($c in $Collectors) { $total += @($c.Flags).Count }
     $cmp = $null
     if (-not $NoCompare) {

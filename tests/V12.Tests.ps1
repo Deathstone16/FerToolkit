@@ -285,6 +285,7 @@ Describe 'Servidor MCP' -Tag Unit, MCP {
         $r[0].result.serverInfo.name | Should -Be 'fer-toolkit'
         $r[0].result.protocolVersion | Should -Be '2025-06-18'
         $names = @($r[1].result.tools.name)
+        foreach ($n in 'fer_mapa_red', 'fer_diagnostico_red', 'fer_red_configuracion') { ($r[1].result.tools | Where-Object name -eq $n).annotations.readOnlyHint | Should -BeTrue }
         foreach ($n in 'fer_auditar', 'fer_auditar_lote', 'fer_analizar_red', 'fer_m365_auditar', 'fer_ejecutar_receta', 'fer_programas_instalar', 'fer_windows_update_instalar', 'fer_ejecutar_script', 'fer_restaurar', 'fer_marca_configurar') { $names | Should -Contain $n }
         # Cada función pública de Fer Toolkit (salvo el menú y la propia configuración del MCP) tiene su herramienta.
         $names.Count | Should -BeGreaterOrEqual 40

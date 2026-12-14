@@ -296,6 +296,48 @@ Add-Tool 'fer_analizar_red' 'Analiza con Nmap cualquier dispositivo o red con IP
     if ($a.cliente) { $p.Client = [string]$a.cliente }
     @(Invoke-Fer { param($p) Invoke-FerNetScan @p } @{ p = $p } | ForEach-Object { Format-RunResult $_ 'red' })
 }
+Add-Tool 'fer_red_configuracion' 'IP, máscara, puerta de enlace, DNS, DHCP, MAC y Wi-Fi (red, señal, seguridad, canal) de cada adaptador de un equipo. Rápido, solo lectura.' (Join-Props @($Target)) @() {
+    param($a)
+    $p = Get-TargetParams $a; $p.Remove('Client')
+    if (Test-Local $a.equipo) { $p.ComputerName = 'localhost' }
+    Protect-Out (@(Invoke-Fer { param($p) Get-FerNetConfig @p } @{ p = $p }) | ConvertTo-Json -Depth 4) $a.equipo
+}
+Add-Tool 'fer_mapa_red' 'Mapa de la red a la que está conectado un equipo (se ejecuta EN ese equipo): todos los dispositivos (IP, nombre, MAC, fabricante, tipo probable, puertos habituales), su IP y puerta de enlace, y la topología hacia Internet (router, doble NAT, CGNAT, proveedor). Guarda informe con dibujo de la topología y compara con el mapa anterior. Solo lectura: ping, ARP, DNS inverso y conexión a unos pocos puertos.' (Join-Props @($Target, @{
+            subred = @{ type = 'string'; description = 'Subred a recorrer, p. ej. 192.168.10.0/24 (por defecto, la del equipo).' }
+            trazarA = @{ type = 'string'; description = 'Destino de la traza para la topología (por defecto 1.1.1.1).' }
+            sinPuertos = @{ type = 'boolean'; description = 'No probar puertos (más rápido, peor identificación del tipo).' }
+        })) @() {
+    param($a)
+    $p = Get-TargetParams $a; $p.ForAI = $true
+    if (Test-Local $a.equipo) { $p.ComputerName = 'localhost' }
+    if ($a.subred) { $p.Subnet = [string]$a.subred }
+    if ($a.trazarA) { $p.TraceTo = [string]$a.trazarA }
+    if ($a.sinPuertos) { $p.NoPortProbe = $true }
+    $r = Invoke-Fer { param($p) Invoke-FerNetMap @p } @{ p = $p } | Select-Object -Last 1
+    $o = Format-RunResult $r 'mapa'
+    $o.red = $r.Red; $o.dispositivosEncontrados = $r.Dispositivos
+    $o.dispositivos = Limit-Text (Protect-Out (@($r.Lista | Select-Object IP, Nombre, MAC, Fabricante, Tipo, PuertosAbiertos, Ms, Visto) | ConvertTo-Json -Depth 3) $a.equipo)
+    $o
+}
+Add-Tool 'fer_diagnostico_red' 'Diagnóstico de red DESDE un equipo (este o remoto): ping (pérdida, latencia, jitter), traza (tracert), prueba de puertos TCP, consulta DNS, tabla de rutas o conexiones abiertas. Solo lectura.' (Join-Props @($Target, @{
+            herramienta = @{ type = 'string'; enum = @('Ping', 'Traza', 'Puerto', 'DNS', 'Ruta', 'Conexiones'); description = 'Qué hacer.' }
+            destino = @{ type = 'string'; description = 'IP o nombre (no hace falta para Ruta y Conexiones).' }
+            cantidad = @{ type = 'integer'; minimum = 1; maximum = 100; description = 'Pings (por defecto 10).' }
+            puertos = @{ type = 'array'; items = @{ type = 'integer'; minimum = 1; maximum = 65535 }; description = 'Puertos TCP a probar (por defecto 80 y 443).' }
+            servidorDns = @{ type = 'string'; description = 'Servidor DNS a preguntar (opcional).' }
+            tipoDns = @{ type = 'string'; enum = @('A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'SOA', 'PTR', 'SRV'); description = 'Tipo de registro (por defecto A).' }
+        })) @('herramienta') {
+    param($a)
+    $p = Get-TargetParams $a; $p.Remove('Client')
+    if (Test-Local $a.equipo) { $p.ComputerName = 'localhost' }
+    $p.Tool = [string]$a.herramienta
+    if ($a.destino) { $p.Destination = [string]$a.destino }
+    if ($a.cantidad) { $p.Count = [int]$a.cantidad }
+    if ($a.puertos) { $p.Ports = @($a.puertos | ForEach-Object { [int]$_ }) }
+    if ($a.servidorDns) { $p.DnsServer = [string]$a.servidorDns }
+    if ($a.tipoDns) { $p.DnsType = [string]$a.tipoDns }
+    Limit-Text (Protect-Out (@(Invoke-Fer { param($p) Invoke-FerNetDiag @p } @{ p = $p }) | ConvertTo-Json -Depth 5) $a.equipo)
+}
 Add-Tool 'fer_capturar_trafico' 'Captura tráfico de red con Wireshark/dumpcap (o pktmon en un equipo remoto) durante unos segundos y lo analiza: protocolos, conversaciones, DNS, protocolos sin cifrar. Necesita administrador. No guarda contraseñas.' (Join-Props @($Target, @{
             equipo = @{ type = 'string'; description = 'Equipo donde capturar (vacío = este equipo).' }
             segundos = @{ type = 'integer'; minimum = 10; maximum = 600; description = 'Duración (por defecto 60).' }

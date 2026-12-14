@@ -14,6 +14,7 @@
 #   lib\actions.ps1     recetas, winget, Windows Update, PSADT, puntos de restauración
 #   lib\exec.ps1        comando de ejecución (patrón Estrategia sobre las acciones)
 #   lib\batch.ps1       auditar varios equipos en paralelo
+#   lib\netmap.ps1      mapa de la red de un equipo: IP, dispositivos, topología; ping, traza, puertos y DNS desde ese equipo
 #   lib\netscan.ps1     análisis de red de cualquier dispositivo con IP (Nmap) y de tráfico (Wireshark/tshark, pktmon)
 #   lib\menu.ps1        menú interactivo numerado
 #   collectors\*.ps1    código que corre EN el equipo auditado (solo lectura)
@@ -42,7 +43,7 @@ $script:Collectors = [ordered]@{
 }
 $script:CollectorOrder = @($script:Collectors.Keys)
 
-foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'brand', 'quickcheck', 'virustotal', 'vulnintel', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'netscan', 'm365', 'rmm', 'mcp', 'menu') {
+foreach ($f in 'core', 'storage', 'catalog', 'scoring', 'reports', 'brand', 'quickcheck', 'virustotal', 'vulnintel', 'tools', 'forensic', 'compare', 'audit', 'systemtask', 'actions', 'tweaks', 'library', 'exec', 'stacking', 'batch', 'netscan', 'netmap', 'm365', 'rmm', 'mcp', 'menu') {
     . (Join-Path $PSScriptRoot "lib\$f.ps1")
 }
 
@@ -52,5 +53,6 @@ Export-ModuleMember -Alias fer -Function @(
     'Get-FerRecipe', 'Get-FerADComputer', 'Test-FerTarget', 'Update-FerTools', 'Get-FerTweak', 'Get-FerBundle',
     'Get-FerScriptLibrary', 'Invoke-FerStackAnalysis', 'Invoke-FerNetScan', 'Invoke-FerTrafficCapture', 'Invoke-FerTrafficAnalysis', 'Get-FerNetTools',
     'Install-FerNetTools', 'Invoke-FerQuickCheck', 'Get-FerVulnIntel', 'Set-FerBrand', 'Get-FerBrand', 'Invoke-FerM365Audit',
-    'Connect-FerM365', 'Install-FerM365Tools', 'Invoke-FerRmmAudit', 'Get-FerMcpConfig'
+    'Connect-FerM365', 'Install-FerM365Tools', 'Invoke-FerRmmAudit', 'Get-FerMcpConfig', 'Invoke-FerNetMap', 'Get-FerNetConfig',
+    'Invoke-FerNetDiag'
 )
